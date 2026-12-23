@@ -1,0 +1,15 @@
+{
+  "videoId": "sample-01",
+  "language": "id",
+  "status": "approved",
+  "voice": "id-ID-ArdiNeural",
+  "rate": "+0%",
+  "showSafeZone": false,
+  "segments": [
+    { "id": "hook", "narration": "Kamu tidak kurang waktu. Kamu kurang sistem untuk memutuskan apa yang dikerjakan duluan.", "visualType": "title_card", "props": { "kicker": "Produktivitas", "title": "Masalahnya Bukan Waktu", "subtitle": "Tapi sistem keputusanmu" }, "pauseAfterMs": 400 },
+    { "id": "stat-switching", "narration": "Rata-rata pekerja berpindah tugas setiap tiga menit, dan butuh sekitar dua puluh tiga menit untuk fokus kembali.", "visualType": "stat_highlight", "props": { "value": "23 menit", "label": "waktu untuk fokus kembali setelah terdistraksi", "context": "Riset Gloria Mark, UC Irvine" }, "pauseAfterMs": 300 },
+    { "id": "system-steps", "narration": "Solusinya sederhana: tulis semua tugas, pilih tiga prioritas, lalu kerjakan satu per satu tanpa membuka notifikasi.", "visualType": "bullet_list", "props": { "heading": "Sistem 3 Langkah", "items": ["Tulis semua tugas", "Pilih 3 prioritas", "Kerjakan satu per satu"] } },
+    { "id": "stat-focus-block", "narration": "Blok sembilan puluh menit fokus penuh sering menghasilkan lebih banyak dari setengah hari kerja yang terpecah-pecah.", "visualType": "stat_highlight", "props": { "value": "90 menit", "label": "satu blok fokus tanpa gangguan" } },
+    { "id": "cta", "narration": "Mulai besok pagi: tiga prioritas, satu blok fokus. Simpan video ini supaya kamu tidak lupa.", "visualType": "title_card", "props": { "kicker": "Coba besok", "title": "3 Prioritas, 1 Blok Fokus", "subtitle": "Simpan untuk pengingat" }, "pauseAfterMs": 600 }
+  ]
+}

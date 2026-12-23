@@ -1,0 +1,527 @@
+import { spawnSync } from "node:child_process";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  unlinkSync,
+  writeFileSync,
+} from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { VIDEO_FPS, VIDEO_HEIGHT, VIDEO_WIDTH } from "../src/config/video";
+import { countWords, estimateManifestMs, estimateSegmentMs } from "../src/lib/estimate";
+import { manifestSchema } from "../src/schema/manifest";
+import { timelineSchema, type Timeline } from "../src/schema/timeline";
+import { assertRenderGate, lintManifest, type LintIssue } from "./lib/manifest-lint";
+import {
+  normalizeAudioLoudness,
+  probeMedia,
+  resolveFfmpegTool,
+  resolveRemotionBin,
+  selectPreviewSegments,
+  type LoudnessResult,
+  type MediaProbeResult,
+} from "./lib/media-tools";
+
+type RenderMode = "still" | "video";
+
+type CliOptions = {
+  videoId: string;
+  mode: RenderMode;
+  dryRun: boolean;
+  safeZone: boolean;
+};
+
+type StillEntry = {
+  file: string;
+  segmentId: string;
+  segmentIndex: number;
+  visualType: string;
+  frame: number;
+  width: number | null;
+  height: number | null;
+  fileSizeBytes: number;
+  fileSizeMB: number;
+};
+
+type QaReport = {
+  videoId: string;
+  mode: RenderMode;
+  dryRun: boolean;
+  showSafeZone: boolean;
+  generatedAt: string;
+  durationSec: number | null;
+  resolution: string | null;
+  fps: number | null;
+  fileSizeMB: number;
+  segmentCount: number;
+  warningCount: number;
+  warnings: LintIssue[];
+  manifest: {
+    status: string;
+    segmentCount: number;
+    estimatedDurationSec: number;
+  };
+  timeline?: {
+    totalDurationInFrames: number;
+    boundarySource: string;
+    fps: number;
+  };
+  stills?: StillEntry[];
+  video?: {
+    file: string;
+    fileSizeBytes: number;
+    fileSizeMB: number;
+    probe: MediaProbeResult;
+    loudness: LoudnessResult;
+  };
+};
+
+const VIDEO_ID_RE = /^[a-z0-9][a-z0-9_-]*$/;
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, "..");
+
+function printUsage(): void {
+  console.error(
+    "Usage: npx tsx orchestrator/run-stage1.ts --video-id <id> [--mode still|video] [--dry-run] [--safe-zone]",
+  );
+}
+
+function parseBoolValue(raw: string, flagName: string): boolean {
+  const lowered = raw.toLowerCase();
+  if (lowered === "true" || lowered === "1" || lowered === "yes") {
+    return true;
+  }
+  if (lowered === "false" || lowered === "0" || lowered === "no") {
+    return false;
+  }
+  throw new Error(`Invalid boolean value for ${flagName}: "${raw}"`);
+}
+
+function parseArgs(argv: string[]): CliOptions | null {
+  let videoId: string | undefined;
+  let mode: RenderMode = "still";
+  let dryRun = false;
+  let safeZone = false;
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--help" || arg === "-h") {
+      printUsage();
+      return null;
+    }
+
+    if (arg === "--video-id") {
+      videoId = argv[++i];
+    } else if (arg.startsWith("--video-id=")) {
+      videoId = arg.slice("--video-id=".length);
+    } else if (arg === "--mode") {
+      const value = argv[++i];
+      if (value !== "still" && value !== "video") {
+        throw new Error(`Invalid --mode value: "${value}". Use "still" or "video".`);
+      }
+      mode = value;
+    } else if (arg.startsWith("--mode=")) {
+      const value = arg.slice("--mode=".length);
+      if (value !== "still" && value !== "video") {
+        throw new Error(`Invalid --mode value: "${value}". Use "still" or "video".`);
+      }
+      mode = value;
+    } else if (arg === "--dry-run") {
+      dryRun = true;
+    } else if (arg.startsWith("--dry-run=")) {
+      dryRun = parseBoolValue(arg.slice("--dry-run=".length), "--dry-run");
+    } else if (arg === "--safe-zone") {
+      safeZone = true;
+    } else if (arg.startsWith("--safe-zone=")) {
+      safeZone = parseBoolValue(arg.slice("--safe-zone=".length), "--safe-zone");
+    } else {
+      throw new Error(`Unknown argument: ${arg}`);
+    }
+  }
+
+  if (!videoId) {
+    throw new Error("Missing required argument: --video-id");
+  }
+  if (!VIDEO_ID_RE.test(videoId)) {
+    throw new Error(
+      `Invalid --video-id "${videoId}". Use lowercase letters, numbers, '_' or '-' starting with alphanumeric.`,
+    );
+  }
+
+  return { videoId, mode, dryRun, safeZone };
+}
+
+function bytesToMB(bytes: number): number {
+  return Number((bytes / (1024 * 1024)).toFixed(2));
+}
+
+function runCommand(cmd: string, args: string[], label: string): void {
+  const result = spawnSync(cmd, args, {
+    cwd: REPO_ROOT,
+    stdio: "inherit",
+  });
+  if (result.error) {
+    throw new Error(`${label} failed to start: ${result.error.message}`);
+  }
+  if (result.status !== 0) {
+    throw new Error(`${label} exited with code ${result.status}`);
+  }
+}
+
+function resolvePythonBin(): string {
+  if (process.env.PYTHON_BIN) {
+    return process.env.PYTHON_BIN;
+  }
+  const venvPython = path.join(REPO_ROOT, ".venv", "bin", "python3");
+  if (existsSync(venvPython)) {
+    return venvPython;
+  }
+  return "python3";
+}
+
+function syncToPublicActiveRun(
+  runDir: string,
+  timelinePath: string,
+  timeline: Timeline,
+  publicActiveRunDir: string,
+): void {
+  rmSync(publicActiveRunDir, { recursive: true, force: true });
+  const publicAudioDir = path.join(publicActiveRunDir, "audio");
+  mkdirSync(publicAudioDir, { recursive: true });
+
+  for (const segment of timeline.segments) {
+    const basename = path.basename(segment.audioPath);
+    const srcAudio = path.join(runDir, "audio", basename);
+    if (!existsSync(srcAudio)) {
+      throw new Error(`Missing segment audio file: ${srcAudio}`);
+    }
+    copyFileSync(srcAudio, path.join(publicAudioDir, basename));
+  }
+
+  copyFileSync(timelinePath, path.join(publicActiveRunDir, "timeline.json"));
+}
+
+function writeQaReport(outDir: string, report: QaReport): string {
+  mkdirSync(outDir, { recursive: true });
+  const reportPath = path.join(outDir, "qa_report.json");
+  writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`, "utf-8");
+  return reportPath;
+}
+
+function main(): number {
+  let options: CliOptions | null;
+  try {
+    options = parseArgs(process.argv.slice(2));
+  } catch (err) {
+    console.error(`✖ ${err instanceof Error ? err.message : String(err)}`);
+    printUsage();
+    return 2;
+  }
+
+  if (!options) {
+    return 0;
+  }
+
+  const { videoId, mode, dryRun, safeZone } = options;
+  const runDir = path.join(REPO_ROOT, "runs", videoId);
+  const manifestPath = path.join(runDir, "manifest.json");
+  const timelinePath = path.join(runDir, "timeline.json");
+  const outDir = path.join(runDir, "out");
+  const publicActiveRunDir = path.join(REPO_ROOT, "public", "active-run");
+
+  console.log(
+    `=== Stage 1 Pipeline — videoId=${videoId}, mode=${mode}, dryRun=${dryRun}, safeZone=${safeZone} ===`,
+  );
+
+  // Step (a): Validate manifest & Gate 1
+  console.log("\n[1/5] Validating manifest...");
+  if (!existsSync(manifestPath)) {
+    console.error(`✖ Manifest not found: ${manifestPath}`);
+    return 2;
+  }
+
+  let rawManifest: unknown;
+  try {
+    rawManifest = JSON.parse(readFileSync(manifestPath, "utf-8"));
+  } catch (err) {
+    console.error(
+      `✖ Invalid JSON in "${manifestPath}": ${err instanceof Error ? err.message : String(err)}`,
+    );
+    return 1;
+  }
+
+  const parsed = manifestSchema.safeParse(rawManifest);
+  if (!parsed.success) {
+    for (const issue of parsed.error.issues) {
+      const p = issue.path.length > 0 ? issue.path.join(".") : "(root)";
+      console.error(`✖ [schema] ${p}: ${issue.message}`);
+    }
+    return 1;
+  }
+
+  const manifest = parsed.data;
+  const estimatedSec = Number((estimateManifestMs(manifest) / 1000).toFixed(2));
+  console.log(
+    `✔ Schema valid — ${manifest.videoId} (${manifest.segments.length} segments, status: ${manifest.status})`,
+  );
+  for (const segment of manifest.segments) {
+    const words = countWords(segment.narration);
+    const sec = (estimateSegmentMs(segment) / 1000).toFixed(1);
+    console.log(`  ${segment.id} [${segment.visualType}] ${words} kata, ~${sec}s`);
+  }
+  console.log(`  Estimated total: ~${estimatedSec.toFixed(1)}s`);
+
+  const issues = lintManifest(manifest);
+  const lintErrors = issues.filter((i) => i.level === "error");
+  const lintWarnings = issues.filter((i) => i.level === "warning");
+
+  for (const issue of lintErrors) {
+    console.error(`✖ [error]${issue.segmentId ? ` [${issue.segmentId}]` : ""} ${issue.message}`);
+  }
+  for (const issue of lintWarnings) {
+    console.warn(`⚠ [warning]${issue.segmentId ? ` [${issue.segmentId}]` : ""} ${issue.message}`);
+  }
+
+  const gate = assertRenderGate(manifest, { dryRun });
+  if (!gate.ok) {
+    console.error(`✖ [gate] ${gate.message}`);
+    return 1;
+  }
+  console.log(`✔ ${gate.message}`);
+
+  if (lintErrors.length > 0) {
+    console.error(`✖ Aborting due to ${lintErrors.length} lint error(s).`);
+    return 1;
+  }
+
+  const effectiveSafeZone = safeZone ? true : manifest.showSafeZone;
+
+  if (dryRun) {
+    console.log(
+      `\n[DRY-RUN] Skipping edge-tts, public sync, and Remotion render (${manifest.segments.length} segments, ~${estimatedSec.toFixed(1)}s).`,
+    );
+    const reportPath = writeQaReport(outDir, {
+      videoId,
+      mode,
+      dryRun: true,
+      showSafeZone: effectiveSafeZone,
+      generatedAt: new Date().toISOString(),
+      durationSec: estimatedSec,
+      resolution: `${VIDEO_WIDTH}x${VIDEO_HEIGHT}`,
+      fps: VIDEO_FPS,
+      fileSizeMB: 0,
+      segmentCount: manifest.segments.length,
+      warningCount: lintWarnings.length,
+      warnings: lintWarnings,
+      manifest: {
+        status: manifest.status,
+        segmentCount: manifest.segments.length,
+        estimatedDurationSec: estimatedSec,
+      },
+    });
+    console.log(`✔ QA report saved: ${reportPath}`);
+    return 0;
+  }
+
+  // Step (b): Generate TTS (cache-aware)
+  console.log("\n[2/5] Generating TTS & timeline...");
+  const pythonBin = resolvePythonBin();
+  runCommand(
+    pythonBin,
+    [path.join(REPO_ROOT, "scripts", "generate_tts.py"), "--manifest", manifestPath, "--no-publish"],
+    "generate_tts.py",
+  );
+
+  const timeline = timelineSchema.parse(JSON.parse(readFileSync(timelinePath, "utf-8")));
+
+  // Step (c): Sync runs/<id>/ -> public/active-run/
+  console.log("\n[3/5] Syncing artifacts to public/active-run/...");
+  syncToPublicActiveRun(runDir, timelinePath, timeline, publicActiveRunDir);
+  console.log(
+    `✔ Synced ${timeline.segments.length} audio file(s) and timeline.json to ${publicActiveRunDir}`,
+  );
+
+  const remotion = resolveRemotionBin(REPO_ROOT);
+  const inputProps = JSON.stringify({
+    timelineSrc: "active-run/timeline.json",
+    timeline: null,
+    showSafeZone: safeZone ? true : null,
+  });
+
+  mkdirSync(outDir, { recursive: true });
+  const bundleDir = mkdtempSync(path.join(os.tmpdir(), "faceless-remotion-bundle-"));
+
+  try {
+    console.log("\n[4/5] Bundling Remotion composition...");
+    runCommand(
+      remotion.cmd,
+      [...remotion.prefixArgs, "bundle", "src/index.ts", "--out-dir", bundleDir, "--public-dir", "public"],
+      "remotion bundle",
+    );
+
+    const ffprobeTool = resolveFfmpegTool("ffprobe", REPO_ROOT);
+    const ffmpegTool = resolveFfmpegTool("ffmpeg", REPO_ROOT);
+    console.log(`  Using ffprobe=${ffprobeTool.source}, ffmpeg=${ffmpegTool.source}`);
+
+    const baseReport: QaReport = {
+      videoId,
+      mode,
+      dryRun: false,
+      showSafeZone: effectiveSafeZone,
+      generatedAt: new Date().toISOString(),
+      durationSec: Number((timeline.totalDurationInFrames / timeline.fps).toFixed(2)),
+      resolution: `${timeline.width}x${timeline.height}`,
+      fps: timeline.fps,
+      fileSizeMB: 0,
+      segmentCount: timeline.segments.length,
+      warningCount: lintWarnings.length,
+      warnings: lintWarnings,
+      manifest: {
+        status: manifest.status,
+        segmentCount: manifest.segments.length,
+        estimatedDurationSec: estimatedSec,
+      },
+      timeline: {
+        totalDurationInFrames: timeline.totalDurationInFrames,
+        boundarySource: timeline.boundarySource,
+        fps: timeline.fps,
+      },
+    };
+
+    if (mode === "still") {
+      // Step (d): Render midpoint stills
+      console.log("\n[5/5] Rendering preview stills...");
+      for (const name of readdirSync(outDir)) {
+        if (/^preview_seg_\d+\.png$/.test(name)) {
+          unlinkSync(path.join(outDir, name));
+        }
+      }
+
+      const selected = selectPreviewSegments(timeline.segments, 4);
+      const stills: StillEntry[] = [];
+      let totalBytes = 0;
+
+      for (let idx = 0; idx < selected.length; idx += 1) {
+        const { segment, segmentIndex } = selected[idx];
+        const midOffset = Math.floor(segment.durationInFrames / 2);
+        const frame = Math.min(
+          segment.startFrame + segment.durationInFrames - 1,
+          segment.startFrame + midOffset,
+        );
+        const fileName = `preview_seg_${String(idx + 1).padStart(2, "0")}.png`;
+        const outPath = path.join(outDir, fileName);
+
+        runCommand(
+          remotion.cmd,
+          [
+            ...remotion.prefixArgs,
+            "still",
+            bundleDir,
+            "Short9x16",
+            outPath,
+            `--frame=${frame}`,
+            `--props=${inputProps}`,
+          ],
+          `remotion still ${fileName}`,
+        );
+
+        const sizeBytes = statSync(outPath).size;
+        totalBytes += sizeBytes;
+        const probe = probeMedia(outPath, REPO_ROOT);
+        const entry: StillEntry = {
+          file: fileName,
+          segmentId: segment.id,
+          segmentIndex,
+          visualType: segment.visualType,
+          frame,
+          width: probe.width ?? timeline.width,
+          height: probe.height ?? timeline.height,
+          fileSizeBytes: sizeBytes,
+          fileSizeMB: bytesToMB(sizeBytes),
+        };
+        stills.push(entry);
+        console.log(
+          `  ✔ ${fileName} (seg #${segmentIndex + 1} ${segment.id}, frame=${frame}, ${entry.fileSizeMB} MB)`,
+        );
+      }
+
+      baseReport.stills = stills;
+      baseReport.fileSizeMB = bytesToMB(totalBytes);
+    } else {
+      // Step (e): Render H.264 yuv420p video + FFmpeg -14 LUFS loudness normalization
+      console.log("\n[5/5] Rendering video & normalizing audio (-14 LUFS)...");
+      const rawPath = path.join(outDir, "raw_short.mp4");
+      const masterPath = path.join(outDir, "master_short.mp4");
+
+      runCommand(
+        remotion.cmd,
+        [
+          ...remotion.prefixArgs,
+          "render",
+          bundleDir,
+          "Short9x16",
+          rawPath,
+          "--codec=h264",
+          "--pixel-format=yuv420p",
+          `--props=${inputProps}`,
+        ],
+        "remotion render",
+      );
+
+      if (!existsSync(rawPath) || statSync(rawPath).size === 0) {
+        throw new Error(`Rendered raw video is missing or empty: ${rawPath}`);
+      }
+
+      console.log("  Running FFmpeg loudnorm (I=-14, TP=-1.5, LRA=11)...");
+      const loudness = normalizeAudioLoudness(rawPath, masterPath, REPO_ROOT);
+
+      unlinkSync(rawPath);
+      console.log(
+        `  ✔ Loudnorm (${loudness.mode}, ffmpeg=${loudness.ffmpegSource}) complete; removed raw_short.mp4`,
+      );
+
+      const fileSizeBytes = statSync(masterPath).size;
+      const probe = probeMedia(masterPath, REPO_ROOT);
+
+      baseReport.durationSec = probe.durationSec ?? baseReport.durationSec;
+      baseReport.resolution = probe.resolution ?? baseReport.resolution;
+      baseReport.fps = probe.fps ?? baseReport.fps;
+      baseReport.fileSizeMB = bytesToMB(fileSizeBytes);
+      baseReport.video = {
+        file: "master_short.mp4",
+        fileSizeBytes,
+        fileSizeMB: bytesToMB(fileSizeBytes),
+        probe,
+        loudness,
+      };
+    }
+
+    // Step (f): Write QA report
+    const reportPath = writeQaReport(outDir, baseReport);
+    console.log("\n=== Stage 1 Complete ===");
+    console.log(`  Duration   : ${baseReport.durationSec}s`);
+    console.log(`  Resolution : ${baseReport.resolution}`);
+    console.log(`  FPS        : ${baseReport.fps}`);
+    console.log(`  Size       : ${baseReport.fileSizeMB} MB`);
+    console.log(`  Warnings   : ${baseReport.warningCount}`);
+    console.log(`  QA Report  : ${reportPath}`);
+    return 0;
+  } finally {
+    rmSync(bundleDir, { recursive: true, force: true });
+  }
+}
+
+try {
+  process.exit(main());
+} catch (err) {
+  console.error(`✖ ${err instanceof Error ? err.message : String(err)}`);
+  process.exit(1);
+}

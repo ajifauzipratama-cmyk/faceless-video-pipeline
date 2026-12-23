@@ -1,0 +1,14 @@
+node_modules/
+dist/
+out/
+.remotion/
+.env
+.DS_Store
+__pycache__/
+runs/*/audio/
+runs/*/out/
+runs/*/timeline.json
+!runs/*/manifest.json
+.venv/
+build/
+public/active-run/
