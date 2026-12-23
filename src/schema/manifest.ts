@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 const idPattern = /^[a-z0-9][a-z0-9_-]*$/;
+const safeRelativePathPattern = /^(?!\/)(?!.*\.\.)[^\0]+$/;
 
 export const titleCardPropsSchema = z
   .object({
@@ -22,6 +23,53 @@ export const bulletListPropsSchema = z
   .object({
     heading: z.string().trim().min(1).optional(),
     items: z.array(z.string().trim().min(1)).min(2).max(3),
+  })
+  .strict();
+
+export const revGaugePropsSchema = z
+  .object({
+    value: z.number().finite(),
+    max: z.number().positive(),
+    min: z.number().finite().default(0),
+    unit: z.string().trim().min(1),
+    label: z.string().trim().min(1),
+    subtext: z.string().trim().min(1).optional(),
+    redlineStart: z.number().finite().optional(),
+    decimals: z.number().int().min(0).max(2).optional(),
+  })
+  .strict();
+
+export const specCompareMetricSchema = z
+  .object({
+    label: z.string().trim().min(1),
+    leftValue: z.number().min(0).max(100),
+    rightValue: z.number().min(0).max(100),
+    leftDisplay: z.string().trim().min(1).optional(),
+    rightDisplay: z.string().trim().min(1).optional(),
+  })
+  .strict();
+
+export const specComparePropsSchema = z
+  .object({
+    heading: z.string().trim().min(1).optional(),
+    leftLabel: z.string().trim().min(1),
+    rightLabel: z.string().trim().min(1),
+    metrics: z.array(specCompareMetricSchema).min(2).max(4),
+    footnote: z.string().trim().min(1).optional(),
+  })
+  .strict();
+
+export const mediaFramePropsSchema = z
+  .object({
+    src: z
+      .string()
+      .trim()
+      .min(1)
+      .regex(safeRelativePathPattern, "src must be a relative path without '..'"),
+    tag: z.string().trim().min(1).optional(),
+    headline: z.string().trim().min(1),
+    caption: z.string().trim().min(1).optional(),
+    kenBurns: z.enum(["zoom_in", "zoom_out", "pan_left", "pan_right"]).default("zoom_in"),
   })
   .strict();
 
@@ -60,10 +108,37 @@ export const bulletListSegmentSchema = z
   })
   .strict();
 
+export const revGaugeSegmentSchema = z
+  .object({
+    ...segmentBase,
+    visualType: z.literal("rev_gauge"),
+    props: revGaugePropsSchema,
+  })
+  .strict();
+
+export const specCompareSegmentSchema = z
+  .object({
+    ...segmentBase,
+    visualType: z.literal("spec_compare"),
+    props: specComparePropsSchema,
+  })
+  .strict();
+
+export const mediaFrameSegmentSchema = z
+  .object({
+    ...segmentBase,
+    visualType: z.literal("media_frame"),
+    props: mediaFramePropsSchema,
+  })
+  .strict();
+
 export const segmentSchema = z.discriminatedUnion("visualType", [
   titleCardSegmentSchema,
   statHighlightSegmentSchema,
   bulletListSegmentSchema,
+  revGaugeSegmentSchema,
+  specCompareSegmentSchema,
+  mediaFrameSegmentSchema,
 ]);
 
 export const manifestSchema = z
@@ -74,14 +149,16 @@ export const manifestSchema = z
         idPattern,
         "videoId must start with alphanumeric and contain only lowercase letters, numbers, '_' or '-'",
       ),
-    language: z.string().trim().min(2).default("id"),
+    language: z.string().trim().min(2).default("en"),
     status: z.enum(["draft", "approved"]),
-    voice: z.string().trim().min(1).default("id-ID-ArdiNeural"),
+    voice: z.string().trim().min(1).default("en-US-ChristopherNeural"),
     rate: z
       .string()
       .regex(/^[+-]\d{1,3}%$/, "rate must match format like '+0%', '+10%', or '-5%'")
       .default("+0%"),
     showSafeZone: z.boolean().default(false),
+    bgmVolumeDb: z.number().min(-40).max(0).default(-18),
+    enableSfx: z.boolean().default(true),
     segments: z.array(segmentSchema).min(1),
   })
   .strict()

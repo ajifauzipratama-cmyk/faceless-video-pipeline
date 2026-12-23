@@ -7,10 +7,11 @@ export type CaptionPage = {
 };
 
 type PaginateOptions = {
-  target?: number;
-  min?: number;
-  max?: number;
+  maxWords?: number;
+  pauseThresholdMs?: number;
 };
+
+const SENTENCE_END_RE = /[.!?]["'”’)\]]*$/;
 
 export function paginateCaptions(
   captions: Caption[],
@@ -20,24 +21,43 @@ export function paginateCaptions(
     return [];
   }
 
-  const target = options.target ?? 4;
-  const max = options.max ?? 5;
-  const total = captions.length;
+  const maxWords = Math.max(1, options.maxWords ?? 4);
+  const pauseThresholdMs = options.pauseThresholdMs ?? 300;
 
-  let pageCount = Math.max(1, Math.round(total / target));
-  while (Math.ceil(total / pageCount) > max) {
-    pageCount += 1;
+  // Step 1: hard split into utterance groups at sentence endings or long pauses
+  const groups: Caption[][] = [];
+  let currentGroup: Caption[] = [];
+
+  for (let i = 0; i < captions.length; i += 1) {
+    const cap = captions[i];
+    currentGroup.push(cap);
+
+    const trimmed = cap.text.trim();
+    const isSentenceEnd = cap.pageBreakAfter === true || SENTENCE_END_RE.test(trimmed);
+    const nextCap = captions[i + 1];
+    const isLongPause =
+      nextCap !== undefined && nextCap.startMs - cap.endMs > pauseThresholdMs;
+
+    if (isSentenceEnd || isLongPause || !nextCap) {
+      groups.push(currentGroup);
+      currentGroup = [];
+    }
   }
 
-  const baseSize = Math.floor(total / pageCount);
-  const remainder = total % pageCount;
-
+  // Step 2: balanced split within each utterance group (never crossing sentence boundaries)
   const chunks: Caption[][] = [];
-  let offset = 0;
-  for (let i = 0; i < pageCount; i += 1) {
-    const size = baseSize + (i < remainder ? 1 : 0);
-    chunks.push(captions.slice(offset, offset + size));
-    offset += size;
+  for (const group of groups) {
+    const total = group.length;
+    const pageCount = Math.ceil(total / maxWords);
+    const baseSize = Math.floor(total / pageCount);
+    const remainder = total % pageCount;
+
+    let offset = 0;
+    for (let p = 0; p < pageCount; p += 1) {
+      const size = baseSize + (p < remainder ? 1 : 0);
+      chunks.push(group.slice(offset, offset + size));
+      offset += size;
+    }
   }
 
   return chunks.map((chunk, idx) => {

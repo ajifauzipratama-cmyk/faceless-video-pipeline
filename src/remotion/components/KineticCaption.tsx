@@ -13,7 +13,7 @@ export const KineticCaption: React.FC<KineticCaptionProps> = ({ captions }) => {
   const { fps } = useVideoConfig();
 
   const pages = useMemo(
-    () => paginateCaptions(captions, { target: 4, min: 3, max: 5 }),
+    () => paginateCaptions(captions, { maxWords: 4, pauseThresholdMs: 300 }),
     [captions],
   );
 
@@ -65,14 +65,20 @@ export const KineticCaption: React.FC<KineticCaptionProps> = ({ captions }) => {
           flexWrap: "wrap",
           justifyContent: "center",
           alignItems: "baseline",
-          columnGap: 20,
+          columnGap: 28,
           rowGap: 10,
           textAlign: "center",
-          opacity: interpolate(entrance, [0, 1], [0.6, 1], {
+          backgroundColor: "rgba(9, 10, 13, 0.62)",
+          border: "1px solid rgba(38, 44, 56, 0.72)",
+          borderRadius: 20,
+          padding: "16px 28px",
+          maxWidth: "100%",
+          boxSizing: "border-box",
+          opacity: interpolate(entrance, [0, 1], [0.7, 1], {
             extrapolateLeft: "clamp",
             extrapolateRight: "clamp",
           }),
-          transform: `scale(${interpolate(entrance, [0, 1], [0.96, 1], {
+          transform: `scale(${interpolate(entrance, [0, 1], [0.97, 1], {
             extrapolateLeft: "clamp",
             extrapolateRight: "clamp",
           })})`,
@@ -80,17 +86,35 @@ export const KineticCaption: React.FC<KineticCaptionProps> = ({ captions }) => {
       >
         {activePage.captions.map((caption, idx) => {
           const isActive = idx === activeCaptionIndex;
+          const wordStartFrame = Math.floor((caption.startMs / 1000) * fps);
+          const pop = isActive
+            ? spring({
+                frame: Math.max(0, frame - wordStartFrame),
+                fps,
+                config: { damping: 14, stiffness: 260, mass: 0.5 },
+              })
+            : 0;
+          const wordScale = interpolate(pop, [0, 1], [1.0, 1.06], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          });
+
           return (
             <span
               key={`${caption.startMs}-${idx}`}
               style={{
+                display: "inline-block",
                 fontFamily: FONTS.sans,
                 fontSize: TYPE.caption,
                 fontWeight: 800,
-                lineHeight: 1.15,
-                letterSpacing: -1.5,
-                color: isActive ? COLORS.accent : COLORS.textPrimary,
-                textShadow: "0 4px 20px rgba(0, 0, 0, 0.75)",
+                lineHeight: 1.18,
+                letterSpacing: -1.4,
+                color: isActive ? COLORS.accentPrimary : COLORS.textPrimary,
+                transform: `scale(${wordScale})`,
+                transformOrigin: "center bottom",
+                textShadow: isActive
+                  ? "0 4px 20px rgba(255, 77, 46, 0.32), 0 3px 12px rgba(0, 0, 0, 0.85)"
+                  : "0 4px 16px rgba(0, 0, 0, 0.9)",
               }}
             >
               {caption.text.trim()}

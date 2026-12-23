@@ -17,6 +17,7 @@ export const RemotionRoot: React.FC = () => {
         timelineSrc: "active-run/timeline.json",
         timeline: null,
         showSafeZone: null,
+        mediaAvailability: {},
       }}
       calculateMetadata={calculateShortMetadata}
     />

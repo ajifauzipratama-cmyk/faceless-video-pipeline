@@ -4,7 +4,7 @@ export const VIDEO_FPS = 30;
 
 export const SAFE_ZONE = {
   top: 220,
-  bottom: 360,
+  bottom: 340,
   left: 60,
   right: 60,
 } as const;

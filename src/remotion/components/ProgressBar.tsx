@@ -30,7 +30,7 @@ export const ProgressBar: React.FC = () => {
         style={{
           height: "100%",
           width: `${widthPercent}%`,
-          backgroundColor: COLORS.accent,
+          backgroundColor: COLORS.accentPrimary,
         }}
       />
     </div>

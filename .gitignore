@@ -12,3 +12,8 @@ runs/*/timeline.json
 .venv/
 build/
 public/active-run/
+# Ignore large/untracked audio by default; allow curated small bgm/sfx assets
+assets/audio/*
+!assets/audio/.gitkeep
+!assets/audio/bgm.mp3
+!assets/audio/sfx_*.mp3

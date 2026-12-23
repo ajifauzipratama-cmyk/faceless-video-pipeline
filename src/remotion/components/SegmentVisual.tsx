@@ -1,25 +1,46 @@
 import React from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
 import type { TimelineSegment } from "../../schema/timeline";
-import { LAYOUT, VISUAL_AREA } from "../tokens";
+import { VISUAL_AREA } from "../tokens";
 import { BulletList } from "./BulletList";
+import { MediaFrame } from "./MediaFrame";
+import { RevGauge } from "./RevGauge";
+import { SpecCompare } from "./SpecCompare";
 import { StatHighlight } from "./StatHighlight";
 import { TitleCard } from "./TitleCard";
 
 export type SegmentVisualProps = {
   segment: TimelineSegment;
+  mediaAvailable?: boolean;
 };
 
-export const SegmentVisual: React.FC<SegmentVisualProps> = ({ segment }) => {
+export const SegmentVisual: React.FC<SegmentVisualProps> = ({
+  segment,
+  mediaAvailable = false,
+}) => {
   const frame = useCurrentFrame();
-  const exitStart = Math.max(0, segment.durationInFrames - LAYOUT.segmentExitFrames);
-  const exitOpacity =
-    segment.durationInFrames > LAYOUT.segmentExitFrames
-      ? interpolate(frame, [exitStart, segment.durationInFrames - 1], [1, 0], {
-          extrapolateLeft: "clamp",
-          extrapolateRight: "clamp",
-        })
-      : 1;
+
+  // MediaFrame manages its own Ken Burns motion and safe-zone overlay positioning
+  if (segment.visualType === "media_frame") {
+    return (
+      <MediaFrame
+        {...segment.props}
+        segmentDurationInFrames={segment.durationInFrames}
+        mediaAvailable={mediaAvailable}
+      />
+    );
+  }
+
+  // Subtle continuous drift so no frame feels frozen
+  const driftScale = interpolate(
+    frame,
+    [0, Math.max(1, segment.durationInFrames - 1)],
+    [1.0, 1.035],
+    {
+      extrapolateLeft: "clamp",
+      extrapolateRight: "clamp",
+    },
+  );
 
   let content: React.ReactNode;
   switch (segment.visualType) {
@@ -38,6 +59,12 @@ export const SegmentVisual: React.FC<SegmentVisualProps> = ({ segment }) => {
         />
       );
       break;
+    case "rev_gauge":
+      content = <RevGauge {...segment.props} />;
+      break;
+    case "spec_compare":
+      content = <SpecCompare {...segment.props} />;
+      break;
   }
 
   return (
@@ -45,17 +72,24 @@ export const SegmentVisual: React.FC<SegmentVisualProps> = ({ segment }) => {
       style={{
         paddingTop: VISUAL_AREA.top,
         paddingBottom: VISUAL_AREA.bottom,
-        paddingLeft: VISUAL_AREA.left,
-        paddingRight: VISUAL_AREA.right,
+        paddingLeft: VISUAL_AREA.left + 18,
+        paddingRight: VISUAL_AREA.right + 18,
         display: "flex",
         flexDirection: "column",
         justifyContent: "center",
         alignItems: "stretch",
         boxSizing: "border-box",
-        opacity: exitOpacity,
       }}
     >
-      {content}
+      <div
+        style={{
+          width: "100%",
+          transform: `scale(${driftScale})`,
+          transformOrigin: "center center",
+        }}
+      >
+        {content}
+      </div>
     </AbsoluteFill>
   );
 };

@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import {
   copyFileSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -16,15 +17,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { VIDEO_FPS, VIDEO_HEIGHT, VIDEO_WIDTH } from "../src/config/video";
 import { countWords, estimateManifestMs, estimateSegmentMs } from "../src/lib/estimate";
+import { computeSegmentPlacements } from "../src/remotion/lib/transition-plan";
 import { manifestSchema } from "../src/schema/manifest";
 import { timelineSchema, type Timeline } from "../src/schema/timeline";
 import { assertRenderGate, lintManifest, type LintIssue } from "./lib/manifest-lint";
 import {
-  normalizeAudioLoudness,
+  masterAudioMixAndLoudnorm,
   probeMedia,
   resolveFfmpegTool,
   resolveRemotionBin,
   selectPreviewSegments,
+  type AudioMixSummary,
   type LoudnessResult,
   type MediaProbeResult,
 } from "./lib/media-tools";
@@ -70,6 +73,8 @@ type QaReport = {
   };
   timeline?: {
     totalDurationInFrames: number;
+    effectiveTotalFrames: number;
+    totalTransitionOverlap: number;
     boundarySource: string;
     fps: number;
   };
@@ -80,6 +85,7 @@ type QaReport = {
     fileSizeMB: number;
     probe: MediaProbeResult;
     loudness: LoudnessResult;
+    audioMix: AudioMixSummary;
   };
 };
 
@@ -192,7 +198,7 @@ function syncToPublicActiveRun(
   timelinePath: string,
   timeline: Timeline,
   publicActiveRunDir: string,
-): void {
+): number {
   rmSync(publicActiveRunDir, { recursive: true, force: true });
   const publicAudioDir = path.join(publicActiveRunDir, "audio");
   mkdirSync(publicAudioDir, { recursive: true });
@@ -207,6 +213,16 @@ function syncToPublicActiveRun(
   }
 
   copyFileSync(timelinePath, path.join(publicActiveRunDir, "timeline.json"));
+
+  let mediaFileCount = 0;
+  const runMediaDir = path.join(runDir, "media");
+  if (existsSync(runMediaDir) && statSync(runMediaDir).isDirectory()) {
+    const publicMediaDir = path.join(publicActiveRunDir, "media");
+    cpSync(runMediaDir, publicMediaDir, { recursive: true });
+    mediaFileCount = readdirSync(runMediaDir).length;
+  }
+
+  return mediaFileCount;
 }
 
 function writeQaReport(outDir: string, report: QaReport): string {
@@ -238,7 +254,7 @@ function main(): number {
   const publicActiveRunDir = path.join(REPO_ROOT, "public", "active-run");
 
   console.log(
-    `=== Stage 1 Pipeline — videoId=${videoId}, mode=${mode}, dryRun=${dryRun}, safeZone=${safeZone} ===`,
+    `=== Stage 1/2A Pipeline — videoId=${videoId}, mode=${mode}, dryRun=${dryRun}, safeZone=${safeZone} ===`,
   );
 
   // Step (a): Validate manifest & Gate 1
@@ -270,7 +286,7 @@ function main(): number {
   const manifest = parsed.data;
   const estimatedSec = Number((estimateManifestMs(manifest) / 1000).toFixed(2));
   console.log(
-    `✔ Schema valid — ${manifest.videoId} (${manifest.segments.length} segments, status: ${manifest.status})`,
+    `✔ Schema valid — ${manifest.videoId} (${manifest.segments.length} segments, status: ${manifest.status}, lang: ${manifest.language})`,
   );
   for (const segment of manifest.segments) {
     const words = countWords(segment.narration);
@@ -341,12 +357,13 @@ function main(): number {
   );
 
   const timeline = timelineSchema.parse(JSON.parse(readFileSync(timelinePath, "utf-8")));
+  const plan = computeSegmentPlacements(timeline.segments);
 
   // Step (c): Sync runs/<id>/ -> public/active-run/
   console.log("\n[3/5] Syncing artifacts to public/active-run/...");
-  syncToPublicActiveRun(runDir, timelinePath, timeline, publicActiveRunDir);
+  const mediaFileCount = syncToPublicActiveRun(runDir, timelinePath, timeline, publicActiveRunDir);
   console.log(
-    `✔ Synced ${timeline.segments.length} audio file(s) and timeline.json to ${publicActiveRunDir}`,
+    `✔ Synced ${timeline.segments.length} audio file(s), ${mediaFileCount} media file(s), and timeline.json to ${publicActiveRunDir}`,
   );
 
   const remotion = resolveRemotionBin(REPO_ROOT);
@@ -354,6 +371,7 @@ function main(): number {
     timelineSrc: "active-run/timeline.json",
     timeline: null,
     showSafeZone: safeZone ? true : null,
+    mediaAvailability: {},
   });
 
   mkdirSync(outDir, { recursive: true });
@@ -363,7 +381,15 @@ function main(): number {
     console.log("\n[4/5] Bundling Remotion composition...");
     runCommand(
       remotion.cmd,
-      [...remotion.prefixArgs, "bundle", "src/index.ts", "--out-dir", bundleDir, "--public-dir", "public"],
+      [
+        ...remotion.prefixArgs,
+        "bundle",
+        "src/index.ts",
+        "--out-dir",
+        bundleDir,
+        "--public-dir",
+        "public",
+      ],
       "remotion bundle",
     );
 
@@ -377,7 +403,7 @@ function main(): number {
       dryRun: false,
       showSafeZone: effectiveSafeZone,
       generatedAt: new Date().toISOString(),
-      durationSec: Number((timeline.totalDurationInFrames / timeline.fps).toFixed(2)),
+      durationSec: Number((plan.effectiveTotalFrames / timeline.fps).toFixed(2)),
       resolution: `${timeline.width}x${timeline.height}`,
       fps: timeline.fps,
       fileSizeMB: 0,
@@ -391,13 +417,15 @@ function main(): number {
       },
       timeline: {
         totalDurationInFrames: timeline.totalDurationInFrames,
+        effectiveTotalFrames: plan.effectiveTotalFrames,
+        totalTransitionOverlap: plan.totalTransitionOverlap,
         boundarySource: timeline.boundarySource,
         fps: timeline.fps,
       },
     };
 
     if (mode === "still") {
-      // Step (d): Render midpoint stills
+      // Step (d): Render midpoint stills aligned to TransitionSeries placements
       console.log("\n[5/5] Rendering preview stills...");
       for (const name of readdirSync(outDir)) {
         if (/^preview_seg_\d+\.png$/.test(name)) {
@@ -411,10 +439,11 @@ function main(): number {
 
       for (let idx = 0; idx < selected.length; idx += 1) {
         const { segment, segmentIndex } = selected[idx];
+        const placement = plan.placements[segmentIndex];
         const midOffset = Math.floor(segment.durationInFrames / 2);
         const frame = Math.min(
-          segment.startFrame + segment.durationInFrames - 1,
-          segment.startFrame + midOffset,
+          placement.effectiveStartFrame + segment.durationInFrames - 1,
+          placement.effectiveStartFrame + midOffset,
         );
         const fileName = `preview_seg_${String(idx + 1).padStart(2, "0")}.png`;
         const outPath = path.join(outDir, fileName);
@@ -456,8 +485,8 @@ function main(): number {
       baseReport.stills = stills;
       baseReport.fileSizeMB = bytesToMB(totalBytes);
     } else {
-      // Step (e): Render H.264 yuv420p video + FFmpeg -14 LUFS loudness normalization
-      console.log("\n[5/5] Rendering video & normalizing audio (-14 LUFS)...");
+      // Step (e): Render H.264 yuv420p video + optional BGM/SFX mix + FFmpeg -14 LUFS loudnorm
+      console.log("\n[5/5] Rendering video & mastering audio (-14 LUFS)...");
       const rawPath = path.join(outDir, "raw_short.mp4");
       const masterPath = path.join(outDir, "master_short.mp4");
 
@@ -480,12 +509,26 @@ function main(): number {
         throw new Error(`Rendered raw video is missing or empty: ${rawPath}`);
       }
 
-      console.log("  Running FFmpeg loudnorm (I=-14, TP=-1.5, LRA=11)...");
-      const loudness = normalizeAudioLoudness(rawPath, masterPath, REPO_ROOT);
+      const bgmPath = path.join(REPO_ROOT, "assets", "audio", "bgm.mp3");
+      const sfxPath = path.join(REPO_ROOT, "assets", "audio", "sfx_whoosh.mp3");
+      const transitionTimesSec = plan.transitionStartFrames.map((f) => f / timeline.fps);
+      const effectiveDurationSec = plan.effectiveTotalFrames / timeline.fps;
+
+      const { loudness, audioMix } = masterAudioMixAndLoudnorm({
+        inputPath: rawPath,
+        outputPath: masterPath,
+        repoRoot: REPO_ROOT,
+        bgmPath,
+        bgmVolumeDb: timeline.bgmVolumeDb,
+        sfxPath,
+        enableSfx: timeline.enableSfx,
+        transitionTimesSec,
+        durationSec: effectiveDurationSec,
+      });
 
       unlinkSync(rawPath);
       console.log(
-        `  ✔ Loudnorm (${loudness.mode}, ffmpeg=${loudness.ffmpegSource}) complete; removed raw_short.mp4`,
+        `  ✔ Mastered (${loudness.mode}, ffmpeg=${loudness.ffmpegSource}, bgm=${audioMix.bgmApplied}, sfx=${audioMix.sfxCount}); removed raw_short.mp4`,
       );
 
       const fileSizeBytes = statSync(masterPath).size;
@@ -501,13 +544,14 @@ function main(): number {
         fileSizeMB: bytesToMB(fileSizeBytes),
         probe,
         loudness,
+        audioMix,
       };
     }
 
     // Step (f): Write QA report
     const reportPath = writeQaReport(outDir, baseReport);
-    console.log("\n=== Stage 1 Complete ===");
-    console.log(`  Duration   : ${baseReport.durationSec}s`);
+    console.log("\n=== Pipeline Complete ===");
+    console.log(`  Duration   : ${baseReport.durationSec}s (${plan.effectiveTotalFrames}f, overlap=-${plan.totalTransitionOverlap}f)`);
     console.log(`  Resolution : ${baseReport.resolution}`);
     console.log(`  FPS        : ${baseReport.fps}`);
     console.log(`  Size       : ${baseReport.fileSizeMB} MB`);

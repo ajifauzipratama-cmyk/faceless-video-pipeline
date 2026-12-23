@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, statSync } from "node:fs";
+import { existsSync, statSync, unlinkSync } from "node:fs";
 import path from "node:path";
 
 export type CommandSpec = {
@@ -45,9 +45,38 @@ export type LoudnessResult = {
   measuredOutput: LoudnessMeasurements | null;
 };
 
+export type AudioMixSummary = {
+  bgmApplied: boolean;
+  sidechainDucking: boolean;
+  sfxApplied: boolean;
+  sfxCount: number;
+  bgmVolumeDb: number;
+};
+
+export type AudioMasterResult = {
+  loudness: LoudnessResult;
+  audioMix: AudioMixSummary;
+};
+
+export type MasterAudioOptions = {
+  inputPath: string;
+  outputPath: string;
+  repoRoot: string;
+  bgmPath?: string;
+  bgmVolumeDb: number;
+  sfxPath?: string;
+  enableSfx: boolean;
+  transitionTimesSec: number[];
+  durationSec: number;
+};
+
 const TARGET_I = -14;
 const TARGET_TP = -1.5;
 const TARGET_LRA = 11;
+const MAX_RECOMMENDED_BGM_BYTES = 5 * 1024 * 1024;
+
+let cachedFilterSetKey: string | null = null;
+let cachedFilterSet: Set<string> | null = null;
 
 export function resolveRemotionBin(repoRoot: string): CommandSpec {
   const binName = process.platform === "win32" ? "remotion.cmd" : "remotion";
@@ -72,6 +101,31 @@ export function resolveFfmpegTool(
     prefixArgs: [...remotion.prefixArgs, tool],
     source: "remotion",
   };
+}
+
+export function getFfmpegFilterSet(ffmpeg: FfmpegToolSpec): Set<string> {
+  const key = `${ffmpeg.cmd}|${ffmpeg.prefixArgs.join(" ")}`;
+  if (cachedFilterSet && cachedFilterSetKey === key) {
+    return cachedFilterSet;
+  }
+
+  const res = spawnSync(ffmpeg.cmd, [...ffmpeg.prefixArgs, "-hide_banner", "-filters"], {
+    encoding: "utf-8",
+    maxBuffer: 10 * 1024 * 1024,
+  });
+
+  const filters = new Set<string>();
+  const text = `${res.stdout ?? ""}\n${res.stderr ?? ""}`;
+  for (const line of text.split(/\r?\n/)) {
+    const match = line.match(/^\s*[TS.]{3}\s+([a-zA-Z0-9_]+)\s+/);
+    if (match) {
+      filters.add(match[1]);
+    }
+  }
+
+  cachedFilterSetKey = key;
+  cachedFilterSet = filters;
+  return filters;
 }
 
 export function selectPreviewSegments<T extends { visualType: string }>(
@@ -206,17 +260,19 @@ function pickMeasurements(json: Record<string, unknown> | null): LoudnessMeasure
 }
 
 export function normalizeAudioLoudness(
-  inputPath: string,
+  videoInputPath: string,
   outputPath: string,
   repoRoot: string,
+  audioInputPath?: string,
 ): LoudnessResult {
   const ffmpeg = resolveFfmpegTool("ffmpeg", repoRoot);
+  const measureInput = audioInputPath ?? videoInputPath;
 
   const pass1Args = [
     ...ffmpeg.prefixArgs,
     "-hide_banner",
     "-i",
-    inputPath,
+    measureInput,
     "-af",
     `loudnorm=I=${TARGET_I}:TP=${TARGET_TP}:LRA=${TARGET_LRA}:print_format=json`,
     "-f",
@@ -250,12 +306,11 @@ export function normalizeAudioLoudness(
       `:linear=true:print_format=json`
     : `loudnorm=I=${TARGET_I}:TP=${TARGET_TP}:LRA=${TARGET_LRA}:print_format=json`;
 
-  const pass2Args = [
-    ...ffmpeg.prefixArgs,
-    "-hide_banner",
-    "-y",
-    "-i",
-    inputPath,
+  const pass2Args = [...ffmpeg.prefixArgs, "-hide_banner", "-y", "-i", videoInputPath];
+  if (audioInputPath) {
+    pass2Args.push("-i", audioInputPath, "-map", "0:v:0", "-map", "1:a:0");
+  }
+  pass2Args.push(
     "-c:v",
     "copy",
     "-af",
@@ -269,7 +324,7 @@ export function normalizeAudioLoudness(
     "-movflags",
     "+faststart",
     outputPath,
-  ];
+  );
 
   const pass2 = spawnSync(ffmpeg.cmd, pass2Args, {
     encoding: "utf-8",
@@ -300,6 +355,165 @@ export function normalizeAudioLoudness(
     measuredInput,
     measuredOutput,
   };
+}
+
+export function masterAudioMixAndLoudnorm(options: MasterAudioOptions): AudioMasterResult {
+  const {
+    inputPath,
+    outputPath,
+    repoRoot,
+    bgmPath,
+    bgmVolumeDb,
+    sfxPath,
+    enableSfx,
+    transitionTimesSec,
+    durationSec,
+  } = options;
+
+  const hasBgm = Boolean(bgmPath && existsSync(bgmPath));
+  const hasSfx = Boolean(
+    enableSfx && sfxPath && existsSync(sfxPath) && transitionTimesSec.length > 0,
+  );
+
+  if (!hasBgm) {
+    console.log(
+      `  [info] Optional BGM not found (${bgmPath ?? "unset"}); continuing with VO only.`,
+    );
+  } else if (bgmPath && statSync(bgmPath).size > MAX_RECOMMENDED_BGM_BYTES) {
+    console.warn(
+      `  [warn] BGM file exceeds 5 MB (${(statSync(bgmPath).size / (1024 * 1024)).toFixed(2)} MB): ${bgmPath}`,
+    );
+  }
+
+  if (!enableSfx) {
+    console.log("  [info] SFX disabled by manifest (enableSfx=false).");
+  } else if (!hasSfx) {
+    console.log(
+      `  [info] Optional SFX not applied (${sfxPath && existsSync(sfxPath) ? "no transitions" : `${sfxPath ?? "unset"} not found`}).`,
+    );
+  }
+
+  if (!hasBgm && !hasSfx) {
+    const loudness = normalizeAudioLoudness(inputPath, outputPath, repoRoot);
+    return {
+      loudness,
+      audioMix: {
+        bgmApplied: false,
+        sidechainDucking: false,
+        sfxApplied: false,
+        sfxCount: 0,
+        bgmVolumeDb,
+      },
+    };
+  }
+
+  const ffmpeg = resolveFfmpegTool("ffmpeg", repoRoot);
+  const filters = getFfmpegFilterSet(ffmpeg);
+  const supportsSidechain = filters.has("sidechaincompress") && filters.has("asplit");
+
+  const tempWav = path.join(path.dirname(outputPath), ".tmp_audio_mix.wav");
+  const args = [...ffmpeg.prefixArgs, "-hide_banner", "-y", "-i", inputPath];
+  const filterParts: string[] = [];
+  const mixInputs: string[] = [];
+  const safeDuration = Math.max(0.5, durationSec);
+
+  let nextInputIdx = 1;
+  let sidechainDucking = false;
+
+  if (hasBgm && bgmPath) {
+    const bgmIdx = nextInputIdx++;
+    args.push("-stream_loop", "-1", "-i", bgmPath);
+
+    filterParts.push(
+      `[${bgmIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo,` +
+        `atrim=0:${safeDuration.toFixed(3)},asetpts=PTS-STARTPTS,volume=${bgmVolumeDb}dB[bgm_base]`,
+    );
+
+    if (supportsSidechain) {
+      sidechainDucking = true;
+      filterParts.push(
+        `[0:a]aformat=sample_rates=48000:channel_layouts=stereo,asplit=2[vo_main][vo_sc]`,
+      );
+      filterParts.push(
+        `[bgm_base][vo_sc]sidechaincompress=threshold=0.03:ratio=6:attack=20:release=250[bgm_ready]`,
+      );
+      mixInputs.push("[vo_main]", "[bgm_ready]");
+    } else {
+      console.log(
+        "  [info] FFmpeg lacks sidechaincompress/asplit; mixing BGM with static volume attenuation.",
+      );
+      filterParts.push(`[0:a]aformat=sample_rates=48000:channel_layouts=stereo[vo_main]`);
+      mixInputs.push("[vo_main]", "[bgm_base]");
+    }
+  } else {
+    filterParts.push(`[0:a]aformat=sample_rates=48000:channel_layouts=stereo[vo_main]`);
+    mixInputs.push("[vo_main]");
+  }
+
+  let sfxCount = 0;
+  if (hasSfx && sfxPath) {
+    for (let i = 0; i < transitionTimesSec.length; i += 1) {
+      const sfxIdx = nextInputIdx++;
+      const delayMs = Math.max(0, Math.round(transitionTimesSec[i] * 1000));
+      args.push("-i", sfxPath);
+      filterParts.push(
+        `[${sfxIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo,` +
+          `volume=-14dB,adelay=${delayMs}|${delayMs}[sfx_${i}]`,
+      );
+      mixInputs.push(`[sfx_${i}]`);
+      sfxCount += 1;
+    }
+  }
+
+  filterParts.push(
+    `${mixInputs.join("")}amix=inputs=${mixInputs.length}:duration=first:dropout_transition=0:normalize=0,` +
+      `atrim=0:${safeDuration.toFixed(3)}[mixed]`,
+  );
+
+  args.push(
+    "-filter_complex",
+    filterParts.join(";"),
+    "-map",
+    "[mixed]",
+    "-c:a",
+    "pcm_s16le",
+    "-ar",
+    "48000",
+    "-ac",
+    "2",
+    tempWav,
+  );
+
+  try {
+    const mixRes = spawnSync(ffmpeg.cmd, args, {
+      encoding: "utf-8",
+      maxBuffer: 20 * 1024 * 1024,
+    });
+    if (mixRes.error) {
+      throw new Error(`Failed to execute ffmpeg audio mix: ${mixRes.error.message}`);
+    }
+    if (mixRes.status !== 0) {
+      throw new Error(
+        `FFmpeg audio mix failed (exit ${mixRes.status}): ${(mixRes.stderr || "").trim().slice(-1200)}`,
+      );
+    }
+
+    const loudness = normalizeAudioLoudness(inputPath, outputPath, repoRoot, tempWav);
+    return {
+      loudness,
+      audioMix: {
+        bgmApplied: hasBgm,
+        sidechainDucking,
+        sfxApplied: sfxCount > 0,
+        sfxCount,
+        bgmVolumeDb,
+      },
+    };
+  } finally {
+    if (existsSync(tempWav)) {
+      unlinkSync(tempWav);
+    }
+  }
 }
 
 function parseFrameRate(raw: unknown): number | null {

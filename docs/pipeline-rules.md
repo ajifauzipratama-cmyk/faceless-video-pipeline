@@ -22,7 +22,7 @@ Agar elemen penting tidak tertutup UI YouTube Shorts, Instagram Reels, atau TikT
 | Sisi | Margin Minimum |
 | --- | --- |
 | Atas | `220px` |
-| Bawah | `360px` |
+| Bawah | `340px` |
 | Kiri | `60px` |
 | Kanan | `60px` |
 
@@ -85,3 +85,12 @@ Daftar frasa klise yang dideteksi (case-insensitive, spasi dinormalisasi):
 - `"seperti yang kita ketahui bersama"`
 - `"tidak dapat dipungkiri"`
 - `"jangan lupa like dan subscribe"`
+
+## 8. Pembaruan Stage 2A (Dark Telemetry, Transisi, & Audio Opsional)
+
+- **Default Bahasa & Suara**: `language: "en"`, `voice: "en-US-ChristopherNeural"` (manifest Bahasa Indonesia seperti `runs/sample-01/manifest.json` tetap didukung selama mencantumkan `language`/`voice` eksplisit).
+- **`visualType` tambahan**: `rev_gauge`, `spec_compare` (2–4 metrik), dan `media_frame` (membaca file lokal opsional dari `runs/<id>/media/` → `public/active-run/media/`, dengan fallback elegan jika file tidak ada).
+- **Caption**: Wajib pindah halaman setelah tanda baca akhir kalimat (`.`, `!`, `?`) atau jeda > `300ms`, maksimal `4` kata per halaman.
+- **Transisi**: Menggunakan `<TransitionSeries>` (`10` frame overlap via `springTiming`); durasi akhir di `calculateMetadata` dikurangi overlap agar tidak ada frame kosong.
+- **Audio Opsional**: `assets/audio/bgm.mp3` (default `-18 dB`, `sidechaincompress` otomatis saat FFmpeg mendukung) dan `assets/audio/sfx_whoosh.mp3` (sekitar `-14 dB` di titik transisi saat `enableSfx: true`). Jika file tidak ada, pipeline tetap berjalan normal dengan VO saja.
+- **Anti-slop English**: Linter turut mendeteksi frasa klise bahasa Inggris (`"in today's video"`, `"let's dive right in"`, `"buckle up"`, `"without further ado"`, dll.) secara rekursif pada `narration` dan `props`.

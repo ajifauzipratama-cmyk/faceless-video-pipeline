@@ -1,6 +1,9 @@
 import { z } from "zod";
 import {
   bulletListSegmentSchema,
+  mediaFrameSegmentSchema,
+  revGaugeSegmentSchema,
+  specCompareSegmentSchema,
   statHighlightSegmentSchema,
   titleCardSegmentSchema,
 } from "./manifest";
@@ -11,6 +14,7 @@ export const captionSchema = z.object({
   endMs: z.number(),
   timestampMs: z.number().nullable(),
   confidence: z.number().nullable(),
+  pageBreakAfter: z.boolean().optional(),
 });
 
 const timingFields = {
@@ -26,6 +30,9 @@ export const timelineSegmentSchema = z.discriminatedUnion("visualType", [
   titleCardSegmentSchema.extend(timingFields).strict(),
   statHighlightSegmentSchema.extend(timingFields).strict(),
   bulletListSegmentSchema.extend(timingFields).strict(),
+  revGaugeSegmentSchema.extend(timingFields).strict(),
+  specCompareSegmentSchema.extend(timingFields).strict(),
+  mediaFrameSegmentSchema.extend(timingFields).strict(),
 ]);
 
 export const timelineSchema = z.object({
@@ -38,6 +45,8 @@ export const timelineSchema = z.object({
   width: z.literal(1080),
   height: z.literal(1920),
   showSafeZone: z.boolean(),
+  bgmVolumeDb: z.number().min(-40).max(0).default(-18),
+  enableSfx: z.boolean().default(true),
   boundarySource: z.enum(["WordBoundary", "fallback", "mixed"]),
   totalDurationInFrames: z.number().int().positive(),
   segments: z.array(timelineSegmentSchema).min(1),

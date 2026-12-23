@@ -14,6 +14,8 @@ export const StatHighlight: React.FC<StatHighlightProps> = ({ value, label, cont
   const { fps } = useVideoConfig();
 
   const cardProgress = spring({ frame, fps, config: SPRING_SMOOTH });
+  const topWipeProgress = spring({ frame: frame - 2, fps, config: SPRING_SMOOTH });
+  const dividerProgress = spring({ frame: frame - 6, fps, config: SPRING_SMOOTH });
   const labelProgress = spring({ frame: frame - 8, fps, config: SPRING_SMOOTH });
   const parsed = parseStatValue(value);
 
@@ -32,12 +34,14 @@ export const StatHighlight: React.FC<StatHighlightProps> = ({ value, label, cont
   return (
     <div
       style={{
+        position: "relative",
         width: "100%",
         backgroundColor: COLORS.surface,
         border: `1.5px solid ${COLORS.border}`,
         borderRadius: RADIUS.card,
         padding: "64px 56px",
         boxSizing: "border-box",
+        overflow: "hidden",
         opacity: cardProgress,
         transform: `translateY(${interpolate(cardProgress, [0, 1], [36, 0], {
           extrapolateLeft: "clamp",
@@ -49,6 +53,21 @@ export const StatHighlight: React.FC<StatHighlightProps> = ({ value, label, cont
         gap: 28,
       }}
     >
+      {/* Top edge animated accent wipe */}
+      <div
+        style={{
+          position: "absolute",
+          top: 0,
+          left: 0,
+          height: 4,
+          width: `${interpolate(topWipeProgress, [0, 1], [0, 100], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          })}%`,
+          backgroundColor: COLORS.accentPrimary,
+        }}
+      />
+
       <div
         style={{
           display: "flex",
@@ -68,7 +87,7 @@ export const StatHighlight: React.FC<StatHighlightProps> = ({ value, label, cont
                 fontWeight: 700,
                 lineHeight: 0.95,
                 letterSpacing: -6,
-                color: COLORS.accent,
+                color: COLORS.accentPrimary,
                 fontVariantNumeric: "tabular-nums",
               }}
             >
@@ -81,7 +100,7 @@ export const StatHighlight: React.FC<StatHighlightProps> = ({ value, label, cont
                   fontFamily: FONTS.mono,
                   fontSize: TYPE.statSuffix,
                   fontWeight: 500,
-                  color: COLORS.textMuted,
+                  color: COLORS.textSecondary,
                   lineHeight: 1.05,
                 }}
               >
@@ -95,7 +114,7 @@ export const StatHighlight: React.FC<StatHighlightProps> = ({ value, label, cont
               fontFamily: FONTS.mono,
               fontSize: TYPE.headline,
               fontWeight: 700,
-              color: COLORS.accent,
+              color: COLORS.accentPrimary,
               lineHeight: 1.05,
             }}
           >
@@ -104,13 +123,17 @@ export const StatHighlight: React.FC<StatHighlightProps> = ({ value, label, cont
         )}
       </div>
 
+      {/* Animated divider wipe */}
       <div
         style={{
-          width: 96,
+          width: interpolate(dividerProgress, [0, 1], [0, 120], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          }),
           height: 4,
-          backgroundColor: COLORS.accent,
+          backgroundColor: COLORS.accentPrimary,
           borderRadius: RADIUS.pill,
-          opacity: 0.85,
+          opacity: 0.95,
         }}
       />
 
@@ -138,7 +161,7 @@ export const StatHighlight: React.FC<StatHighlightProps> = ({ value, label, cont
             fontFamily: FONTS.mono,
             fontSize: TYPE.statContext,
             fontWeight: 500,
-            color: COLORS.textMuted,
+            color: COLORS.textSecondary,
             letterSpacing: 0.5,
           }}
         >

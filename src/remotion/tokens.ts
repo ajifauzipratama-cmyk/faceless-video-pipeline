@@ -4,12 +4,17 @@ import { MONO_FAMILY, SANS_FAMILY } from "./fonts";
 export { SAFE_ZONE, VIDEO_FPS, VIDEO_HEIGHT, VIDEO_WIDTH };
 
 export const COLORS = {
-  background: "#0D0F12",
-  surface: "#161A20",
-  border: "#262C36",
-  textPrimary: "#F3F4F6",
-  textMuted: "#9CA3AF",
-  accent: "#E5B869",
+  background: "#090A0D",
+  surface: "#12151B",
+  surfaceElevated: "#1A1F28",
+  border: "#262C38",
+  textPrimary: "#F4F5F7",
+  textSecondary: "#9BA3B0",
+  textMuted: "#9BA3B0",
+  accentPrimary: "#FF4D2E",
+  accentSecondary: "#38BDF8",
+  accentAmber: "#F59E0B",
+  accent: "#FF4D2E",
 } as const;
 
 export const FONTS = {
@@ -18,19 +23,19 @@ export const FONTS = {
 } as const;
 
 export const TYPE = {
-  headline: 112,
-  subtitle: 46,
-  kicker: 30,
-  statValue: 220,
-  statSuffix: 72,
-  statLabel: 54,
-  statContext: 30,
-  bullet: 56,
-  caption: 66,
+  headline: 108,
+  subtitle: 44,
+  kicker: 28,
+  statValue: 212,
+  statSuffix: 70,
+  statLabel: 52,
+  statContext: 28,
+  bullet: 52,
+  caption: 62,
 } as const;
 
 export const RADIUS = {
-  card: 28,
+  card: 24,
   pill: 999,
 } as const;
 
@@ -39,9 +44,9 @@ export const SPRING_SMOOTH = {
 } as const;
 
 export const LAYOUT = {
-  progressBarHeight: 8,
-  captionAreaHeight: 300,
-  segmentExitFrames: 6,
+  progressBarHeight: 6,
+  captionAreaHeight: 280,
+  transitionFrames: 10,
 } as const;
 
 export const VISUAL_AREA = {

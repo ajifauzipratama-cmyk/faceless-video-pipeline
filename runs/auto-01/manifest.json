@@ -1,0 +1,99 @@
+{
+  "videoId": "auto-01",
+  "language": "en",
+  "status": "approved",
+  "voice": "en-US-ChristopherNeural",
+  "rate": "+4%",
+  "showSafeZone": false,
+  "bgmVolumeDb": -18,
+  "enableSfx": true,
+  "segments": [
+    {
+      "id": "hook",
+      "narration": "Same goal: cram more air into your engine. Two wildly different ways to win.",
+      "visualType": "title_card",
+      "props": {
+        "kicker": "Forced Induction",
+        "title": "Turbo vs Supercharger",
+        "subtitle": "The real engineering trade-off"
+      },
+      "pauseAfterMs": 400
+    },
+    {
+      "id": "turbo-rev",
+      "narration": "A turbocharger recycles wasted exhaust gas. Its tiny turbine spins past two hundred thousand RPM, unlocking huge top-end power.",
+      "visualType": "rev_gauge",
+      "props": {
+        "value": 200000,
+        "max": 240000,
+        "min": 0,
+        "unit": "RPM",
+        "label": "Boosted by Exhaust",
+        "subtext": "Recycles waste heat — slight spool lag",
+        "redlineStart": 190000,
+        "decimals": 0
+      },
+      "pauseAfterMs": 400
+    },
+    {
+      "id": "supercharger-traits",
+      "narration": "A supercharger runs directly off a crankshaft belt. You get instant response and zero lag, at a small horsepower cost.",
+      "visualType": "bullet_list",
+      "props": {
+        "heading": "Supercharger Traits",
+        "items": [
+          "Belt-driven off the crankshaft",
+          "Instant response, zero turbo lag",
+          "Draws slight parasitic engine power"
+        ]
+      },
+      "pauseAfterMs": 350
+    },
+    {
+      "id": "spec-tradeoff",
+      "narration": "On the numbers, turbos dominate fuel efficiency and top-end pull. Superchargers strike back hard with razor-sharp, off-the-line throttle response.",
+      "visualType": "spec_compare",
+      "props": {
+        "heading": "The Real Trade-Off",
+        "leftLabel": "TURBO",
+        "rightLabel": "SUPER",
+        "metrics": [
+          {
+            "label": "Fuel Efficiency",
+            "leftValue": 85,
+            "rightValue": 50,
+            "leftDisplay": "85",
+            "rightDisplay": "50"
+          },
+          {
+            "label": "Instant Response",
+            "leftValue": 60,
+            "rightValue": 95,
+            "leftDisplay": "60",
+            "rightDisplay": "95"
+          },
+          {
+            "label": "Top-End Power",
+            "leftValue": 92,
+            "rightValue": 78,
+            "leftDisplay": "92",
+            "rightDisplay": "78"
+          }
+        ],
+        "footnote": "Relative engineering index (0-100)"
+      },
+      "pauseAfterMs": 400
+    },
+    {
+      "id": "cta",
+      "narration": "Top-end rush or instant whine? Pick your build in the comments: Team Turbo or Team Supercharger.",
+      "visualType": "title_card",
+      "props": {
+        "kicker": "Pick Your Build",
+        "title": "Turbo or Supercharger?",
+        "subtitle": "Drop your pick in the comments"
+      },
+      "pauseAfterMs": 600
+    }
+  ]
+}

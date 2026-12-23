@@ -8,6 +8,7 @@ import asyncio
 import hashlib
 import json
 import math
+import re
 import shutil
 import subprocess
 import sys
@@ -23,16 +24,31 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 PUBLIC_RUN_DIR = REPO_ROOT / "public" / "active-run"
 STATIC_PREFIX = "active-run"
 
-DEFAULT_LANGUAGE = "id"
-DEFAULT_VOICE = "id-ID-ArdiNeural"
+DEFAULT_LANGUAGE = "en"
+DEFAULT_VOICE = "en-US-ChristopherNeural"
 DEFAULT_RATE = "+0%"
 DEFAULT_SHOW_SAFE_ZONE = False
 DEFAULT_PAUSE_AFTER_MS = 250
-VISUAL_TYPES = {"title_card", "stat_highlight", "bullet_list"}
+DEFAULT_BGM_VOLUME_DB = -18
+DEFAULT_ENABLE_SFX = True
+
+PAUSE_BREAK_THRESHOLD_MS = 300
+SENTENCE_END_RE = re.compile(r'[.!?]["\'”’)\]]*$')
+TRAILING_PUNCT_RE = re.compile(r'([.,!?;:]+["\'”’)\]]*)$')
+CORE_WORD_RE = re.compile(r'[^\w]+', re.UNICODE)
+
+VISUAL_TYPES = {
+    "title_card",
+    "stat_highlight",
+    "bullet_list",
+    "rev_gauge",
+    "spec_compare",
+    "media_frame",
+}
 
 
 def load_manifest(path: Path) -> dict[str, Any]:
-    """Load manifest JSON, apply Stage 1 defaults, and perform minimal structural checks."""
+    """Load manifest JSON, apply defaults, and perform minimal structural checks."""
     if not path.is_file():
         raise ValueError(f"Manifest file not found: {path}")
 
@@ -105,6 +121,10 @@ def load_manifest(path: Path) -> dict[str, Any]:
             file=sys.stderr,
         )
 
+    bgm_volume_db = data.get("bgmVolumeDb", DEFAULT_BGM_VOLUME_DB)
+    if not isinstance(bgm_volume_db, (int, float)) or isinstance(bgm_volume_db, bool):
+        bgm_volume_db = DEFAULT_BGM_VOLUME_DB
+
     return {
         "videoId": video_id.strip(),
         "language": data.get("language") or DEFAULT_LANGUAGE,
@@ -112,6 +132,8 @@ def load_manifest(path: Path) -> dict[str, Any]:
         "voice": data.get("voice") or DEFAULT_VOICE,
         "rate": data.get("rate") or DEFAULT_RATE,
         "showSafeZone": bool(data.get("showSafeZone", DEFAULT_SHOW_SAFE_ZONE)),
+        "bgmVolumeDb": bgm_volume_db,
+        "enableSfx": bool(data.get("enableSfx", DEFAULT_ENABLE_SFX)),
         "segments": segments,
     }
 
@@ -201,6 +223,46 @@ def get_duration_ms(path: Path) -> int:
     )
 
 
+def _normalize_word_core(word: str) -> str:
+    return CORE_WORD_RE.sub("", word.lower())
+
+
+def restore_punctuation(word_texts: list[str], narration: str) -> list[str]:
+    """Re-attach trailing punctuation from narration tokens onto WordBoundary tokens."""
+    if not word_texts or not narration.strip():
+        return list(word_texts)
+
+    narr_tokens = narration.split()
+    narr_cores = [_normalize_word_core(tok) for tok in narr_tokens]
+    cursor = 0
+    restored: list[str] = []
+
+    for word in word_texts:
+        stripped = word.strip()
+        if TRAILING_PUNCT_RE.search(stripped):
+            restored.append(stripped)
+            target_core = _normalize_word_core(stripped)
+            for look in range(cursor, min(cursor + 3, len(narr_tokens))):
+                if target_core and narr_cores[look] == target_core:
+                    cursor = look + 1
+                    break
+            continue
+
+        target_core = _normalize_word_core(stripped)
+        matched_punct = ""
+        if target_core:
+            for look in range(cursor, min(cursor + 3, len(narr_tokens))):
+                if narr_cores[look] == target_core:
+                    match = TRAILING_PUNCT_RE.search(narr_tokens[look])
+                    if match:
+                        matched_punct = match.group(1)
+                    cursor = look + 1
+                    break
+        restored.append(f"{stripped}{matched_punct}")
+
+    return restored
+
+
 def distribute_words(
     words: list[str],
     start_ms: float,
@@ -240,7 +302,7 @@ def _format_caption_entries(
     raw_entries: list[tuple[str, int, int, float | None]],
     audio_ms: int,
 ) -> list[dict[str, Any]]:
-    """Clamp timestamps to [0, audio_ms], enforce monotonicity, and apply Remotion spacing."""
+    """Clamp timestamps, enforce monotonicity, apply spacing, and set pageBreakAfter flags."""
     captions: list[dict[str, Any]] = []
     prev_start = 0
     max_ms = max(0, int(audio_ms))
@@ -260,6 +322,16 @@ def _format_caption_entries(
             }
         )
 
+    for idx, cap in enumerate(captions):
+        word_text = cap["text"].strip()
+        is_sentence_end = bool(SENTENCE_END_RE.search(word_text))
+        is_long_pause = (
+            idx + 1 < len(captions)
+            and (captions[idx + 1]["startMs"] - cap["endMs"]) > PAUSE_BREAK_THRESHOLD_MS
+        )
+        if is_sentence_end or is_long_pause:
+            cap["pageBreakAfter"] = True
+
     return captions
 
 
@@ -273,13 +345,15 @@ def build_captions(
         ev for ev in events if ev.get("type") == "WordBoundary" and str(ev.get("text", "")).strip()
     ]
     if word_events:
+        raw_texts = [str(ev["text"]).strip() for ev in word_events]
+        punctuated_texts = restore_punctuation(raw_texts, narration)
         raw_entries: list[tuple[str, int, int, float | None]] = []
-        for ev in word_events:
+        for ev, word_text in zip(word_events, punctuated_texts):
             offset_ticks = float(ev.get("offset", 0))
             duration_ticks = float(ev.get("duration", 0))
             start_ms = round(offset_ticks / TICKS_PER_MS)
             end_ms = round((offset_ticks + duration_ticks) / TICKS_PER_MS)
-            raw_entries.append((str(ev["text"]).strip(), start_ms, end_ms, 1.0))
+            raw_entries.append((word_text, start_ms, end_ms, 1.0))
         return _format_caption_entries(raw_entries, audio_ms), "WordBoundary"
 
     sentence_events = [
@@ -338,7 +412,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--no-publish",
         action="store_true",
-        help="Skip copying audio and timeline.json to public/active-run/.",
+        help="Skip copying audio, media, and timeline.json to public/active-run/.",
     )
     return parser.parse_args(argv)
 
@@ -484,6 +558,8 @@ def main(argv: list[str] | None = None) -> int:
         "width": WIDTH,
         "height": HEIGHT,
         "showSafeZone": manifest["showSafeZone"],
+        "bgmVolumeDb": manifest["bgmVolumeDb"],
+        "enableSfx": manifest["enableSfx"],
         "boundarySource": boundary_source,
         "totalDurationInFrames": cursor_frame,
         "segments": timeline_segments,
@@ -500,6 +576,10 @@ def main(argv: list[str] | None = None) -> int:
         public_audio_dir.mkdir(parents=True, exist_ok=True)
         for mp3 in referenced_mp3s:
             shutil.copy2(mp3, public_audio_dir / mp3.name)
+        media_dir = run_dir / "media"
+        if media_dir.is_dir():
+            public_media_dir = PUBLIC_RUN_DIR / "media"
+            shutil.copytree(media_dir, public_media_dir, dirs_exist_ok=True)
         (PUBLIC_RUN_DIR / "timeline.json").write_text(timeline_json, encoding="utf-8")
         published_note = str(PUBLIC_RUN_DIR)
 

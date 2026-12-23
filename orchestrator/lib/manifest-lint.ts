@@ -1,10 +1,11 @@
 import { countWords } from "../../src/lib/estimate";
-import type { Manifest, Segment } from "../../src/schema/manifest";
+import type { Manifest } from "../../src/schema/manifest";
 
 export const HOOK_MAX_WORDS = 18;
 export const SEGMENT_MAX_WORDS = 22;
 
 export const CLICHE_PHRASES = [
+  // Bahasa Indonesia
   "di era digital saat ini",
   "dalam video kali ini kita akan membahas",
   "di era modern ini",
@@ -13,6 +14,17 @@ export const CLICHE_PHRASES = [
   "seperti yang kita ketahui bersama",
   "tidak dapat dipungkiri",
   "jangan lupa like dan subscribe",
+  // English
+  "in today's video",
+  "let's dive right in",
+  "buckle up",
+  "without further ado",
+  "in this video we're going to",
+  "in this video we will",
+  "welcome back to the channel",
+  "don't forget to like and subscribe",
+  "smash that like button",
+  "in today's fast-paced world",
 ] as const;
 
 export type LintIssue = {
@@ -31,22 +43,26 @@ function normalizeText(text: string): string {
   return text.toLowerCase().replace(/\s+/g, " ").trim();
 }
 
-function collectPropStrings(
-  props: Segment["props"],
-): Array<{ field: string; text: string }> {
-  const entries: Array<{ field: string; text: string }> = [];
-  for (const [key, value] of Object.entries(props)) {
-    if (typeof value === "string") {
-      entries.push({ field: `props.${key}`, text: value });
-    } else if (Array.isArray(value)) {
-      value.forEach((item, index) => {
-        if (typeof item === "string") {
-          entries.push({ field: `props.${key}[${index}]`, text: item });
-        }
-      });
+function collectStringsRecursive(
+  value: unknown,
+  prefix: string,
+  out: Array<{ field: string; text: string }>,
+): void {
+  if (typeof value === "string") {
+    out.push({ field: prefix, text: value });
+    return;
+  }
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => {
+      collectStringsRecursive(item, `${prefix}[${index}]`, out);
+    });
+    return;
+  }
+  if (value && typeof value === "object") {
+    for (const [key, nested] of Object.entries(value)) {
+      collectStringsRecursive(nested, `${prefix}.${key}`, out);
     }
   }
-  return entries;
 }
 
 export function lintManifest(manifest: Manifest): LintIssue[] {
@@ -75,8 +91,8 @@ export function lintManifest(manifest: Manifest): LintIssue[] {
 
     const targets: Array<{ field: string; text: string }> = [
       { field: "narration", text: segment.narration },
-      ...collectPropStrings(segment.props),
     ];
+    collectStringsRecursive(segment.props, "props", targets);
 
     for (const target of targets) {
       const normalized = normalizeText(target.text);
