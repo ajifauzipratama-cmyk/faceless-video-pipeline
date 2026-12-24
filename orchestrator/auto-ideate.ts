@@ -28,6 +28,7 @@ type CatalogPreset = {
   id: string;
   type: string;
   description: string;
+  physicalFacts?: string[];
   supportedProps: Record<string, string>;
   suitableTopics: string[];
 };
@@ -539,6 +540,7 @@ function buildTopicSelectionPrompt(
   const catalogSummary = catalog.presets.map((p) => ({
     id: p.id,
     description: p.description,
+    physicalFacts: p.physicalFacts ?? [],
     suitableTopics: p.suitableTopics,
   }));
 
@@ -560,8 +562,9 @@ function buildTopicSelectionPrompt(
         "",
         "RULES:",
         "1. Prefer an RSS headline ONLY if it clearly inspires an educational \"How/Why X Works\" automotive explainer that can be strongly visualized using our 4 current 3D presets.",
-        "2. Do NOT pick topics already covered or too close to PREVIOUSLY COVERED TOPICS.",
-        "3. If NO RSS headline fits our current 4 3D presets, put up to 2 most interesting unmatched RSS ideas into unmatchedRssIdeas (with topic, source, missingAsset describing the 3D preset we would need), and choose 1 fresh evergreen automotive explainer topic that fits our current 3D presets.",
+        "2. Prefer topics that naturally involve at least 2 distinct 3D presets for strong visual variety (or if 1 preset is best, plan contrasting camera angles).",
+        "3. Do NOT pick topics already covered or too close to PREVIOUSLY COVERED TOPICS.",
+        "4. If NO RSS headline fits our current 4 3D presets, put up to 2 most interesting unmatched RSS ideas into unmatchedRssIdeas (with topic, source, missingAsset describing the 3D preset we would need), and choose 1 fresh evergreen automotive explainer topic that fits our current 3D presets.",
       ].join("\n");
 
   return [
@@ -622,7 +625,7 @@ function buildManifestPrompt(
     "SELECTED TOPIC:",
     JSON.stringify(selection, null, 2),
     "",
-    "ALLOWED 3D PRESETS (USE ONLY THESE EXACT preset IDs — NO glb_model, NO invented presets):",
+    "ALLOWED 3D PRESETS WITH VERIFIED physicalFacts (USE ONLY THESE EXACT preset IDs — NO glb_model, NO invented presets):",
     JSON.stringify(catalog.presets, null, 2),
     "",
     "STRICT ROOT FIELDS (MUST MATCH EXACTLY):",
@@ -646,6 +649,15 @@ function buildManifestPrompt(
     "BGM MOOD RULE:",
     "- Always set \"bgmMood\" to one of: \"upbeat\" (bright, lively explainers), \"tech\" (precision mechanics, engineering, turbo/RPM telemetry), or \"chill\" (calm, analytical explainers). Do NOT omit it or use \"none\".",
     "",
+    "PHYSICAL ACCURACY & LABEL RULES (CRITICAL):",
+    "- STRICTLY OBEY every preset's physicalFacts above. NEVER invent tooth counts, blade counts, cylinder counts, colors, or airflow directions that contradict physicalFacts (for example, gearbox_ratio has an 8-tooth orange driver gear and a 24-tooth blue driven gear — NEVER call it a 10-tooth or 30-tooth gear).",
+    "- Technical labels (badgeTop, calloutLabel, badgeBottom) MUST match the exact mechanical direction narrated (e.g., small 8-tooth gear driving large 24-tooth gear is \"SPEED REDUCTION\" / \"TORQUE MULTIPLIER\", NEVER \"SPEED MULTIPLIER\" or \"TRIPLE RPM\").",
+    "",
+    "VISUAL VARIETY & SFX RULES:",
+    "- Avoid repeating the same preset more than 2 consecutive segments (hard maximum 3 consecutive ONLY if the topic truly requires it; 4+ consecutive identical presets will be rejected). Never force an irrelevant preset just for variety.",
+    "- Whenever 2 or more consecutive segments share the same preset, you MUST assign a different cameraMove (orbit_slow | zoom_in | pan_side) to each consecutive segment.",
+    "- Optional segment-level \"sfxQuery\" (1–3 simple lowercase English words, max 40 chars, e.g. \"engine rev\", \"car engine\", \"air hiss\", \"metal click\", \"gear shift\", \"turbo whistle\"): include on AT MOST 3–4 key segments per video (NOT every segment, to keep audio clean).",
+    "",
     "SEGMENT & WRITING RULES:",
     "- Write 8 or 9 segments (~42–50 seconds real TTS total at rate +4%).",
     "- EVERY segment must use \"visualType\": \"scene_3d\" and a valid \"props.preset\" from the catalog above.",
@@ -664,6 +676,8 @@ function buildManifestPrompt(
   ].join("\n");
 }
 
+const CAMERA_MOVE_CYCLE = ["orbit_slow", "zoom_in", "pan_side"] as const;
+const MAX_SFX_QUERIES_PER_VIDEO = 4;
 const FORBIDDEN_NARRATION_CHARS_RE = /[&%°=+<>×→—–*_`#~]/;
 const NON_ASCII_RE = /[^\x20-\x7E]/;
 
@@ -724,6 +738,12 @@ function validateGeneratedManifest(
   const cameraMoves = new Set<string>();
   const presetsUsed = new Set<string>();
 
+  // Programmatic variety & SFX hygiene adjustments (avoid wasting Gemini retries)
+  let runPreset = "";
+  let runStartIdx = 0;
+  let runLength = 0;
+  let sfxQueryCount = 0;
+
   manifest.segments.forEach((seg, idx) => {
     const words = countWords(seg.narration);
     if (idx === 0 && words > 16) {
@@ -746,6 +766,8 @@ function validateGeneratedManifest(
       errors.push(
         `segments[${idx}] ("${seg.id}") must use visualType "scene_3d", got "${seg.visualType}".`,
       );
+      runPreset = "";
+      runLength = 0;
       return;
     }
     if (!allowedPresets.has(seg.props.preset)) {
@@ -753,6 +775,44 @@ function validateGeneratedManifest(
         `segments[${idx}] ("${seg.id}") uses disallowed preset "${seg.props.preset}". Allowed: ${Array.from(allowedPresets).join(", ")}.`,
       );
     }
+
+    // Track consecutive identical preset runs
+    if (seg.props.preset === runPreset) {
+      runLength += 1;
+      const prevSeg = manifest.segments[idx - 1];
+      if (
+        prevSeg &&
+        prevSeg.visualType === "scene_3d" &&
+        prevSeg.props.cameraMove === seg.props.cameraMove
+      ) {
+        const curIdx = CAMERA_MOVE_CYCLE.indexOf(seg.props.cameraMove);
+        seg.props.cameraMove = CAMERA_MOVE_CYCLE[(curIdx + 1) % CAMERA_MOVE_CYCLE.length];
+        console.log(
+          `  [guard] Diversified cameraMove on segment #${idx + 1} ("${seg.id}") to "${seg.props.cameraMove}" (same preset "${seg.props.preset}").`,
+        );
+      }
+      if (runLength === 4) {
+        errors.push(
+          `Too many consecutive segments (${runStartIdx}..${idx}) use the same preset "${seg.props.preset}". Vary presets or keep consecutive identical presets <= 3.`,
+        );
+      }
+    } else {
+      runPreset = seg.props.preset;
+      runStartIdx = idx;
+      runLength = 1;
+    }
+
+    // Cap sfxQuery to first 4 segments
+    if (seg.sfxQuery) {
+      sfxQueryCount += 1;
+      if (sfxQueryCount > MAX_SFX_QUERIES_PER_VIDEO) {
+        delete seg.sfxQuery;
+        console.log(
+          `  [guard] Trimmed extra sfxQuery on segment #${idx + 1} ("${seg.id}") to keep <= ${MAX_SFX_QUERIES_PER_VIDEO} per video.`,
+        );
+      }
+    }
+
     presetsUsed.add(seg.props.preset);
     cameraMoves.add(seg.props.cameraMove);
   });

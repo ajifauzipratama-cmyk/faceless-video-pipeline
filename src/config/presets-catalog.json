@@ -6,6 +6,12 @@
       "id": "engine_piston",
       "type": "procedural",
       "description": "Transparent glass-like single-cylinder 4-stroke engine with articulated piston, connecting rod, rotating crankshaft, intake/exhaust valves, combustion flash glow, intake air stream, and orange exhaust particles. Supports boosted mode (~1.5x faster cycle, larger combustion flash, denser bright-blue intake airflow).",
+      "physicalFacts": [
+        "Contains exactly 1 transparent light-blue cylinder (#93C5FD normal, #7DD3FC boosted, opacity 0.25) with a metallic gray piston (#94A3B8), 2 dark compression rings (#334155), a silver connecting rod (#CBD5E1), and a dark-slate crankshaft disc (#334155) with an amber crankpin (#F59E0B).",
+        "Top head has 1 central white-and-amber spark plug and 2 overhead poppet valves: left intake valve (gray normal, cyan #38BDF8 when boosted) fed by a left intake runner pipe, and right orange exhaust valve (#EA580C) feeding a right burnt-orange exhaust pipe (#C2410C).",
+        "Animates a 4-stroke cycle with a yellow-orange combustion glow flash near top dead center on the power stroke and 8 orange hot exhaust gas particles exiting the right pipe.",
+        "When boosted=true: cycle speed increases 1.5x (2.4 vs 1.6 crank revs/sec), combustion flash is larger and brighter, left intake pipe/valve turns blue, and left intake air particles increase from 4 pale-blue spheres to 12 dense bright cyan-blue spheres."
+      ],
       "supportedProps": {
         "boosted": "boolean (default false) — switches between naturally aspirated and boosted combustion/airflow",
         "cameraMove": "orbit_slow | zoom_in | pan_side",
@@ -28,6 +34,12 @@
       "id": "turbo_cutaway",
       "type": "procedural",
       "description": "Stylized twin-housing turbocharger (hot exhaust turbine on left, cold compressor on right, solid steel central shaft with bearing cartridge, spinning 9-blade impellers, and hot/cold airflow particles). Supports cutaway transparency, side/shaft camera focus with dimming, and deterministic spool-up acceleration curve.",
+      "physicalFacts": [
+        "Twin-housing turbocharger with 2 wheels locked 1:1 on 1 central solid steel shaft passing through a dark-slate bearing cartridge (#334155).",
+        "Left side is the hot exhaust turbine: burnt red-orange torus housing (#C2410C) with lower exhaust inlet snout, 9-blade orange turbine wheel (#F97316), and 7 glowing orange exhaust gas particles.",
+        "Right side is the cold intake compressor: metallic silver torus housing (#CBD5E1) with right intake nozzle and upper charge outlet pipe, 9-blade bright cyan-blue compressor wheel (#38BDF8), and 7 blue intake air particles.",
+        "cutaway=true makes housings translucent (opacity 0.28). focusSide=shaft highlights the shaft with 3 glowing amber collar rings (#F59E0B) and a rotating keyway stripe. speedMode=spool_up spins slowly during the first ~38% then accelerates via a cubic ramp to visualize turbo lag."
+      ],
       "supportedProps": {
         "cutaway": "boolean (default false) — makes housings translucent to expose turbine, shaft, and compressor blades",
         "focusSide": "both | hot | cold | shaft — focuses camera and highlights active section while dimming others",
@@ -53,6 +65,11 @@
       "id": "intercooler_flow",
       "type": "procedural",
       "description": "Stylized silver-aluminum intercooler core with 6 horizontal cooling tubes, vertical fin ribs, curved end tanks, warm inlet pipe, and cool outlet pipe. 18 air particles enter hot red-orange and spaced apart, smoothly cool through amber, and exit tightly packed bright blue to show increased air density.",
+      "physicalFacts": [
+        "Silver-aluminum intercooler core with 6 horizontal cooling tubes (#E2E8F0 / #CBD5E1), 10 vertical cooling fin ribs (#94A3B8), top/bottom frame rails, and curved cylindrical left and right end tanks.",
+        "Airflow moves strictly left-to-right (hot to cold): from the burnt-orange left inlet pipe (#EA580C) to the deep-sky-blue right outlet pipe (#0284C7).",
+        "18 spherical air particles enter on the left red-orange (#EF4444) and spaced apart (hot, low density), transition smoothly through amber (#F59E0B), and exit on the right bright sky blue (#0EA5E9) and tightly packed together (cool, high density)."
+      ],
       "supportedProps": {
         "cameraMove": "orbit_slow | zoom_in | pan_side",
         "badgeTop": "short uppercase pill label at top of safe zone",
@@ -73,6 +90,12 @@
       "id": "gearbox_ratio",
       "type": "procedural",
       "description": "Two counter-rotating stylized spur gears with 1:3 tooth ratio (8-tooth orange pinion spinning 3x faster meshing cleanly with a 24-tooth blue driven gear spinning 1x slower) illustrating mechanical speed vs torque multiplication.",
+      "physicalFacts": [
+        "Contains exactly 2 counter-rotating spur gears on slate-gray axle pins (#475569) with an exact 8:24 (1:3) tooth ratio.",
+        "Left small gear (driver pinion): exactly 8 teeth, bright orange body (#F97316) with light peach-orange hub (#FDBA74), spinning 3x faster.",
+        "Right large gear (driven gear): exactly 24 teeth, bright blue body (#2563EB) with sky-blue hub (#60A5FA), counter-rotating at 1x speed.",
+        "Mechanical direction: the small 8-tooth orange gear driving the large 24-tooth blue gear is a 3:1 SPEED REDUCTION and 3x TORQUE MULTIPLIER (NOT a speed multiplier and NOT triple wheel RPM)."
+      ],
       "supportedProps": {
         "cameraMove": "orbit_slow | zoom_in | pan_side",
         "badgeTop": "short uppercase pill label at top of safe zone",

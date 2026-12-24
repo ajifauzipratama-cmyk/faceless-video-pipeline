@@ -132,6 +132,14 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-stock-media-
 
+      - name: Cache Openverse CC0 SFX
+        uses: actions/cache@v4
+        with:
+          path: assets/audio/sfx-cache
+          key: ${{ runner.os }}-openverse-sfx-v1-${{ github.run_id }}
+          restore-keys: |
+            ${{ runner.os }}-openverse-sfx-v1-
+
       - name: Ensure Remotion browser
         run: npx remotion browser ensure
 

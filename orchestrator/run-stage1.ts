@@ -30,6 +30,11 @@ import {
   type StockQueryPlanItem,
 } from "../src/services/stockMedia";
 import { ensureAudioAssets } from "./ensure-audio-assets";
+import {
+  fetchOpenverseSfx,
+  slugifySfxQuery,
+  type OpenverseSfxResult,
+} from "./fetch-openverse";
 import { assertRenderGate, lintManifest, type LintIssue } from "./lib/manifest-lint";
 import {
   masterAudioMixAndLoudnorm,
@@ -67,6 +72,16 @@ type StillEntry = {
   fileSizeMB: number;
 };
 
+type QaOpenverseEntry = {
+  segmentId: string;
+  query: string;
+  status: "cache" | "downloaded" | "skipped_or_miss";
+  provider?: string;
+  soundId?: string;
+  title?: string;
+  license?: string;
+};
+
 type QaAudioReport = {
   bgmMood: BgmMood;
   bgmFile: string | null;
@@ -74,6 +89,8 @@ type QaAudioReport = {
   sfxCueCount: number;
   sfxBreakdown: Record<SfxKind, number>;
   sidechainDucking: boolean;
+  openverse: QaOpenverseEntry[];
+  unavailableSfxSources: string[];
 };
 
 type QaReport = {
@@ -583,12 +600,18 @@ async function main(): Promise<number> {
       const sfxPaths = resolveSfxPaths(REPO_ROOT, audioAssets);
 
       const sfxCues: SfxCue[] = [];
+      const unavailableSources = new Set<string>();
+      const openverseReport: QaOpenverseEntry[] = [];
+      const slugCache = new Map<string, OpenverseSfxResult | null>();
+      let madeUncachedOpenverseCall = false;
+
       if (timeline.enableSfx) {
         const lastIndex = timeline.segments.length - 1;
         for (let idx = 0; idx < timeline.segments.length; idx += 1) {
           const segment = timeline.segments[idx];
           const placement = plan.placements[idx];
           const startMs = Math.round((placement.effectiveStartFrame / timeline.fps) * 1000);
+          const segDurationSec = placement.durationInFrames / timeline.fps;
 
           if (idx >= 1) {
             sfxCues.push({
@@ -623,6 +646,54 @@ async function main(): Promise<number> {
               volume: 0.09,
             });
           }
+
+          if (segment.sfxQuery) {
+            const slug = slugifySfxQuery(segment.sfxQuery);
+            let ovResult: OpenverseSfxResult | null;
+            if (slugCache.has(slug)) {
+              ovResult = slugCache.get(slug) ?? null;
+            } else {
+              if (madeUncachedOpenverseCall) {
+                await new Promise((resolve) => setTimeout(resolve, 1200));
+              }
+              ovResult = await fetchOpenverseSfx(segment.sfxQuery, {
+                unavailableSources,
+                repoRoot: REPO_ROOT,
+              });
+              if (!ovResult || ovResult.source === "downloaded") {
+                madeUncachedOpenverseCall = true;
+              }
+              slugCache.set(slug, ovResult);
+            }
+
+            if (ovResult) {
+              const maxDur = Math.max(0.25, Math.min(2.2, segDurationSec - 0.3));
+              sfxCues.push({
+                kind: "openverse",
+                path: ovResult.filePath,
+                delayMs: startMs + 200,
+                volume: 0.16,
+                maxDurationSec: maxDur,
+                fadeInSec: 0.05,
+                fadeOutSec: 0.25,
+              });
+              openverseReport.push({
+                segmentId: segment.id,
+                query: segment.sfxQuery,
+                status: ovResult.source,
+                provider: ovResult.provider,
+                soundId: ovResult.id,
+                title: ovResult.title,
+                license: ovResult.license,
+              });
+            } else {
+              openverseReport.push({
+                segmentId: segment.id,
+                query: segment.sfxQuery,
+                status: "skipped_or_miss",
+              });
+            }
+          }
         }
       }
 
@@ -630,7 +701,8 @@ async function main(): Promise<number> {
 
       console.log(
         `  Audio plan — mood=${effectiveBgmMood}, bgm=${bgmSelection.bgmFile ?? "none"}` +
-          `${bgmSelection.bgmIsPlaceholder ? " (placeholder)" : ""}, sfxCues=${sfxCues.length}`,
+          `${bgmSelection.bgmIsPlaceholder ? " (placeholder)" : ""}, sfxCues=${sfxCues.length}` +
+          `, openverse=${openverseReport.filter((e) => e.status !== "skipped_or_miss").length}/${openverseReport.length}`,
       );
 
       const { loudness, audioMix } = masterAudioMixAndLoudnorm({
@@ -665,6 +737,8 @@ async function main(): Promise<number> {
         sfxCueCount: audioMix.sfxCount,
         sfxBreakdown: audioMix.sfxBreakdown,
         sidechainDucking: audioMix.sidechainDucking,
+        openverse: openverseReport,
+        unavailableSfxSources: Array.from(unavailableSources).sort(),
       };
       baseReport.video = {
         file: masterFileName,

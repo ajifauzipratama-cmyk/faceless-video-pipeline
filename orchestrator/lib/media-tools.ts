@@ -47,13 +47,16 @@ export type LoudnessResult = {
   measuredOutput: LoudnessMeasurements | null;
 };
 
-export type SfxKind = "whoosh" | "pop" | "ding";
+export type SfxKind = "whoosh" | "pop" | "ding" | "openverse";
 
 export type SfxCue = {
   kind: SfxKind;
   path: string;
   delayMs: number;
   volume: number;
+  maxDurationSec?: number;
+  fadeInSec?: number;
+  fadeOutSec?: number;
 };
 
 export type BgmSelectionResult = {
@@ -480,7 +483,7 @@ export function selectBgmTrack(params: {
 export function resolveSfxPaths(
   repoRoot: string,
   generated: { whoosh: string; pop: string; ding: string },
-): Record<SfxKind, string> {
+): Record<"whoosh" | "pop" | "ding", string> {
   const customDir = path.join(repoRoot, "assets", "audio", "sfx");
   const legacyWhoosh = path.join(repoRoot, "assets", "audio", "sfx_whoosh.mp3");
 
@@ -543,7 +546,7 @@ export function masterAudioMixAndLoudnorm(options: MasterAudioOptions): AudioMas
   }
 
   const hasSfx = resolvedCues.length > 0;
-  const sfxBreakdown: Record<SfxKind, number> = { whoosh: 0, pop: 0, ding: 0 };
+  const sfxBreakdown: Record<SfxKind, number> = { whoosh: 0, pop: 0, ding: 0, openverse: 0 };
   for (const cue of resolvedCues) {
     sfxBreakdown[cue.kind] += 1;
   }
@@ -641,9 +644,30 @@ export function masterAudioMixAndLoudnorm(options: MasterAudioOptions): AudioMas
     const sfxIdx = nextInputIdx++;
     const delayMs = Math.max(0, Math.round(cue.delayMs));
     args.push("-i", cue.path);
+
+    const trimParts: string[] = [];
+    if (cue.maxDurationSec && cue.maxDurationSec > 0) {
+      const dur = cue.maxDurationSec;
+      trimParts.push(`atrim=0:${dur.toFixed(3)},asetpts=PTS-STARTPTS`);
+      if (supportsAfade) {
+        const fadeIn = Math.min(cue.fadeInSec ?? 0, dur * 0.4);
+        const fadeOut = Math.min(cue.fadeOutSec ?? 0, dur * 0.5);
+        if (fadeIn > 0) {
+          trimParts.push(`afade=t=in:st=0:d=${fadeIn.toFixed(3)}`);
+        }
+        if (fadeOut > 0) {
+          const outStart = Math.max(0, dur - fadeOut);
+          trimParts.push(`afade=t=out:st=${outStart.toFixed(3)}:d=${fadeOut.toFixed(3)}`);
+        }
+      }
+    } else if (supportsAfade && (cue.fadeInSec ?? 0) > 0) {
+      trimParts.push(`afade=t=in:st=0:d=${(cue.fadeInSec ?? 0).toFixed(3)}`);
+    }
+
+    const trimChain = trimParts.length > 0 ? `${trimParts.join(",")},` : "";
     filterParts.push(
       `[${sfxIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo,` +
-        `volume=${cue.volume.toFixed(3)},adelay=${delayMs}:all=1[sfx_${i}]`,
+        `${trimChain}volume=${cue.volume.toFixed(3)},adelay=${delayMs}:all=1[sfx_${i}]`,
     );
     mixInputs.push(`[sfx_${i}]`);
   }

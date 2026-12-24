@@ -158,6 +158,7 @@ const segmentBase = {
   bgMediaUrl: httpUrlSchema.optional(),
   bgOpacity: z.number().min(0).max(1).default(0.35),
   bgPexelsQuery: z.string().trim().min(1).optional(),
+  sfxQuery: z.string().trim().min(1).max(40).optional(),
 };
 
 export const titleCardSegmentSchema = z
