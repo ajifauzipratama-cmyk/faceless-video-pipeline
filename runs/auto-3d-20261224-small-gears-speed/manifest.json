@@ -1,0 +1,158 @@
+{
+  "videoId": "auto-3d-20261224-small-gears-speed",
+  "language": "en",
+  "status": "approved",
+  "voice": "en-US-AndrewNeural",
+  "rate": "+4%",
+  "theme": "bright_explainer",
+  "showSafeZone": false,
+  "bgmMood": "tech",
+  "bgmVolumeDb": -18,
+  "enableSfx": true,
+  "segments": [
+    {
+      "id": "hook",
+      "narration": "Why does a tiny gear spin circles around a massive one?",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "GEAR MECHANICS",
+        "badgeBottom": "SIZE RATIOS",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "SPEED TEST",
+        "boosted": false
+      }
+    },
+    {
+      "id": "ratio-teeth",
+      "narration": "It all comes down to tooth counts and physical circumference.",
+      "pauseAfterMs": 190,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "TOOTH COUNT",
+        "badgeBottom": "CIRCUMFERENCE",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "ONE TO THREE",
+        "boosted": false
+      }
+    },
+    {
+      "id": "small-driver",
+      "narration": "When a small eight tooth driver spins, it must push twenty four teeth.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "DRIVER GEAR",
+        "badgeBottom": "PINION SPEED",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "SMALL DRIVER",
+        "boosted": false
+      }
+    },
+    {
+      "id": "triple-speed",
+      "narration": "Because the large gear is three times bigger, it rotates three times slower.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "SPEED MULTIPLIER",
+        "badgeBottom": "TRIPLE RPM",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "FAST SPIN",
+        "boosted": false
+      }
+    },
+    {
+      "id": "torque-tradeoff",
+      "narration": "In exchange for high speed, the small gear sacrifices massive twisting force.",
+      "pauseAfterMs": 190,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "TORQUE TRADEOFF",
+        "badgeBottom": "FORCE BALANCE",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "LOW TORQUE",
+        "boosted": false
+      }
+    },
+    {
+      "id": "engine-comparison",
+      "narration": "Internal engine components also rely on similar mechanical speed ratios to function properly.",
+      "pauseAfterMs": 190,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "PISTON MOTION",
+        "badgeBottom": "ENGINE CYCLE",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "STROKE SPEED",
+        "boosted": false
+      }
+    },
+    {
+      "id": "transmission-app",
+      "narration": "Car transmissions use this exact principle to shift between acceleration and cruising.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "GEARBOX DESIGN",
+        "badgeBottom": "VEHICLE SPEED",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "TRANSMISSION",
+        "boosted": false
+      }
+    },
+    {
+      "id": "outro",
+      "narration": "Would you prefer a car tuned for maximum speed or maximum towing torque?",
+      "pauseAfterMs": 250,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "YOUR CHOICE",
+        "badgeBottom": "DISCUSSION",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "SPEED OR TORQUE",
+        "boosted": false
+      }
+    }
+  ]
+}

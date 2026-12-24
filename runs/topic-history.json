@@ -49,5 +49,16 @@
       "engine_piston"
     ],
     "createdAt": "2026-12-24T13:21:31.007Z"
+  },
+  {
+    "videoId": "auto-3d-20261224-small-gears-speed",
+    "topic": "Why Small Gears Spin Faster Than Large Gears",
+    "theme": "bright_explainer",
+    "status": "approved",
+    "presetsUsed": [
+      "gearbox_ratio",
+      "engine_piston"
+    ],
+    "createdAt": "2026-12-24T15:03:30.033Z"
   }
 ]
