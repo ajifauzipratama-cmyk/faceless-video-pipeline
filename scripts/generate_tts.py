@@ -8,10 +8,13 @@ import asyncio
 import hashlib
 import json
 import math
+import random
 import re
 import shutil
 import subprocess
 import sys
+import time
+import unicodedata
 from pathlib import Path
 from typing import Any
 
@@ -32,10 +35,19 @@ DEFAULT_PAUSE_AFTER_MS = 250
 DEFAULT_BGM_VOLUME_DB = -18
 DEFAULT_ENABLE_SFX = True
 
+TTS_RETRY_MAX_ATTEMPTS = 5
+TTS_RETRY_BACKOFF_SECS = (3.0, 6.0, 12.0, 20.0)
+TTS_RETRY_JITTER_MAX_SECS = 1.5
+TTS_INTER_SEGMENT_SLEEP_MIN_SECS = 1.5
+TTS_INTER_SEGMENT_SLEEP_MAX_SECS = 2.5
+
 PAUSE_BREAK_THRESHOLD_MS = 300
 SENTENCE_END_RE = re.compile(r'[.!?]["\'”’)\]]*$')
 TRAILING_PUNCT_RE = re.compile(r'([.,!?;:]+["\'”’)\]]*)$')
 CORE_WORD_RE = re.compile(r'[^\w]+', re.UNICODE)
+SSML_UNSAFE_MARKUP_RE = re.compile(r'[<>*_`#~]+')
+WHITESPACE_RE = re.compile(r'\s+')
+SPACE_BEFORE_PUNCT_RE = re.compile(r'\s+([,.;:!?])')
 
 VISUAL_TYPES = {
     "title_card",
@@ -156,21 +168,89 @@ def segment_hash(voice: str, rate: str, narration: str) -> str:
     return hashlib.sha256(payload).hexdigest()
 
 
+def sanitize_tts_text(text: str) -> str:
+    """Clean narration text before sending to edge-tts without mutating manifest.json."""
+    # 1. Normalize curly quotes and dashes
+    cleaned = (
+        text.replace("\u201c", '"')
+        .replace("\u201d", '"')
+        .replace("\u201e", '"')
+        .replace("\u2018", "'")
+        .replace("\u2019", "'")
+        .replace("\u201a", "'")
+        .replace("\u2014", ", ")
+        .replace("\u2013", ", ")
+    )
+
+    # 2. Convert common symbols into spoken English words (temperature units first)
+    cleaned = re.sub(r"°\s*[Ff]\b", " degrees Fahrenheit", cleaned)
+    cleaned = re.sub(r"°\s*[Cc]\b", " degrees Celsius", cleaned)
+    symbol_replacements = (
+        ("°", " degrees"),
+        ("&", " and "),
+        ("%", " percent"),
+        ("=", " equals "),
+        ("+", " plus "),
+        ("→", " to "),
+        ("×", " times "),
+    )
+    for sym, spoken in symbol_replacements:
+        cleaned = cleaned.replace(sym, spoken)
+
+    # 3. Strip XML/markdown characters prone to SSML issues
+    cleaned = SSML_UNSAFE_MARKUP_RE.sub("", cleaned)
+
+    # 4. Drop emojis/pictographs and control/invisible/zero-width Unicode characters
+    filtered_chars: list[str] = []
+    for ch in cleaned:
+        code = ord(ch)
+        if ch in (" ", "\t", "\n", "\r"):
+            filtered_chars.append(" ")
+            continue
+        # Remove variation selectors and emoji ranges explicitly
+        if (
+            0xFE00 <= code <= 0xFE0F
+            or 0x1F000 <= code <= 0x1FAFF
+            or 0x2600 <= code <= 0x27BF
+            or 0x200B <= code <= 0x200F
+            or 0x202A <= code <= 0x202E
+            or 0x2060 <= code <= 0x206F
+            or code == 0xFEFF
+        ):
+            continue
+        cat = unicodedata.category(ch)
+        if cat in ("Cc", "Cf", "Cs", "Co", "Cn", "So"):
+            continue
+        filtered_chars.append(ch)
+
+    cleaned = "".join(filtered_chars)
+    cleaned = WHITESPACE_RE.sub(" ", cleaned).strip()
+    cleaned = SPACE_BEFORE_PUNCT_RE.sub(r"\1", cleaned)
+    return cleaned
+
+
 async def synthesize(
     text: str,
     voice: str,
-    rate: str,
-    boundary: str,
+    rate: str | None,
+    boundary: str | None,
     out_path: Path,
 ) -> list[dict[str, Any]]:
     """Call edge-tts and write MP3 atomically via .mp3.tmp, returning non-audio boundary events."""
     import edge_tts
 
+    kwargs: dict[str, Any] = {}
+    if rate is not None:
+        kwargs["rate"] = rate
+    if boundary is not None:
+        kwargs["boundary"] = boundary
+
     try:
-        communicate = edge_tts.Communicate(text, voice, rate=rate, boundary=boundary)
+        communicate = edge_tts.Communicate(text, voice, **kwargs)
     except TypeError:
         # Older edge-tts versions do not accept the `boundary` parameter.
-        communicate = edge_tts.Communicate(text, voice, rate=rate)
+        kwargs.pop("boundary", None)
+        communicate = edge_tts.Communicate(text, voice, **kwargs)
 
     tmp_path = out_path.with_suffix(".mp3.tmp")
     events: list[dict[str, Any]] = []
@@ -198,6 +278,72 @@ async def synthesize(
         raise
 
     return events
+
+
+def synthesize_with_retry(
+    seg_id: str,
+    raw_text: str,
+    clean_text: str,
+    voice: str,
+    rate: str,
+    boundary: str,
+    out_path: Path,
+) -> tuple[list[dict[str, Any]], bool]:
+    """Synthesize audio with 5 retries + exponential backoff/jitter, then 1 fallback without rate/boundary."""
+    last_exc: Exception | None = None
+
+    for attempt in range(1, TTS_RETRY_MAX_ATTEMPTS + 1):
+        try:
+            events = asyncio.run(synthesize(clean_text, voice, rate, boundary, out_path))
+            if not out_path.is_file() or out_path.stat().st_size == 0:
+                raise RuntimeError("edge-tts produced an empty audio file")
+            return events, False
+        except Exception as exc:
+            last_exc = exc
+            print(
+                f"  [TTS retry {attempt}/{TTS_RETRY_MAX_ATTEMPTS}] segment='{seg_id}' "
+                f"voice='{voice}' rate='{rate}' boundary='{boundary}' error={exc}\n"
+                f"    raw_text   = {raw_text!r}\n"
+                f"    clean_text = {clean_text!r}",
+                file=sys.stderr,
+                flush=True,
+            )
+            if attempt < TTS_RETRY_MAX_ATTEMPTS:
+                base_delay = TTS_RETRY_BACKOFF_SECS[
+                    min(attempt - 1, len(TTS_RETRY_BACKOFF_SECS) - 1)
+                ]
+                delay = base_delay + random.uniform(0.0, TTS_RETRY_JITTER_MAX_SECS)
+                print(
+                    f"    waiting {delay:.2f}s before retry...",
+                    file=sys.stderr,
+                    flush=True,
+                )
+                time.sleep(delay)
+
+    # Final single fallback on the same voice without rate (+0%) or explicit boundary
+    fallback_delay = 3.0 + random.uniform(0.0, TTS_RETRY_JITTER_MAX_SECS)
+    print(
+        f"  [TTS fallback] segment='{seg_id}' failed {TTS_RETRY_MAX_ATTEMPTS} times; "
+        f"waiting {fallback_delay:.2f}s then retrying once with same voice='{voice}' "
+        "and default rate (+0%) / no boundary param.",
+        file=sys.stderr,
+        flush=True,
+    )
+    time.sleep(fallback_delay)
+    try:
+        events = asyncio.run(synthesize(clean_text, voice, None, None, out_path))
+        if not out_path.is_file() or out_path.stat().st_size == 0:
+            raise RuntimeError("edge-tts fallback produced an empty audio file")
+        return events, True
+    except Exception as exc:
+        print(
+            f"  [TTS fallback FAILED] segment='{seg_id}' voice='{voice}' error={exc}\n"
+            f"    raw_text   = {raw_text!r}\n"
+            f"    clean_text = {clean_text!r}",
+            file=sys.stderr,
+            flush=True,
+        )
+        raise exc from last_exc
 
 
 def get_duration_ms(path: Path) -> int:
@@ -457,18 +603,29 @@ def main(argv: list[str] | None = None) -> int:
         f"({len(manifest['segments'])} segments, voice={voice}, rate={rate}, boundary={boundary_requested})"
     )
 
-    for seg in manifest["segments"]:
+    segments = manifest["segments"]
+    for idx, seg in enumerate(segments):
         seg_id = seg["id"]
         narration = seg["narration"]
+        clean_narration = sanitize_tts_text(narration)
+        if not clean_narration:
+            print(
+                f"Error: segment '{seg_id}' narration became empty after sanitization. "
+                f"raw_text={narration!r}",
+                file=sys.stderr,
+                flush=True,
+            )
+            return 1
         pause_after_ms = seg["pauseAfterMs"]
 
-        full_hash = segment_hash(voice, rate, narration)
+        full_hash = segment_hash(voice, rate, clean_narration)
         hash8 = full_hash[:8]
         stem = f"{seg_id}_{hash8}"
         mp3_path = audio_dir / f"{stem}.mp3"
         sidecar_path = audio_dir / f"{stem}.json"
 
         cache_hit = False
+        used_fallback = False
         sidecar: dict[str, Any] | None = None
         if not args.force and mp3_path.is_file() and sidecar_path.is_file():
             try:
@@ -488,28 +645,43 @@ def main(argv: list[str] | None = None) -> int:
             status_label = "HIT"
         else:
             try:
-                events = asyncio.run(
-                    synthesize(narration, voice, rate, boundary_requested, mp3_path)
+                events, used_fallback = synthesize_with_retry(
+                    seg_id=seg_id,
+                    raw_text=narration,
+                    clean_text=clean_narration,
+                    voice=voice,
+                    rate=rate,
+                    boundary=boundary_requested,
+                    out_path=mp3_path,
                 )
             except Exception as exc:
                 print(
-                    f"Error synthesizing segment '{seg_id}' via edge-tts: {exc}",
+                    f"Error synthesizing segment '{seg_id}' via edge-tts: {exc}\n"
+                    f"  raw_text   = {narration!r}\n"
+                    f"  clean_text = {clean_narration!r}",
                     file=sys.stderr,
+                    flush=True,
                 )
                 return 1
 
             try:
                 audio_duration_ms = get_duration_ms(mp3_path)
             except Exception as exc:
-                print(f"Error reading audio duration for '{seg_id}': {exc}", file=sys.stderr)
+                print(
+                    f"Error reading audio duration for '{seg_id}': {exc}",
+                    file=sys.stderr,
+                    flush=True,
+                )
                 return 1
 
             sidecar = {
                 "hash": full_hash,
                 "voice": voice,
-                "rate": rate,
+                "rate": "+0%" if used_fallback else rate,
                 "narration": narration,
+                "cleanNarration": clean_narration,
                 "boundaryRequested": boundary_requested,
+                "usedDefaultRateFallback": used_fallback,
                 "audioDurationMs": audio_duration_ms,
                 "events": events,
             }
@@ -517,11 +689,18 @@ def main(argv: list[str] | None = None) -> int:
                 json.dumps(sidecar, indent=2, ensure_ascii=False) + "\n",
                 encoding="utf-8",
             )
-            status_label = "MISS"
+            status_label = "FBK" if used_fallback else "MISS"
+
+            if idx + 1 < len(segments):
+                pace_delay = random.uniform(
+                    TTS_INTER_SEGMENT_SLEEP_MIN_SECS,
+                    TTS_INTER_SEGMENT_SLEEP_MAX_SECS,
+                )
+                time.sleep(pace_delay)
 
         cleanup_stale_files(audio_dir, seg_id, stem)
 
-        captions, caption_source = build_captions(events, narration, audio_duration_ms)
+        captions, caption_source = build_captions(events, clean_narration, audio_duration_ms)
         sources_seen.add(caption_source)
 
         duration_in_frames = max(
@@ -553,7 +732,8 @@ def main(argv: list[str] | None = None) -> int:
 
         print(
             f"  {seg_id:<18} {status_label:<4} {audio_duration_ms / 1000:5.2f}s  "
-            f"{duration_in_frames:4d}f  {caption_source:<12} {len(captions):2d} words"
+            f"{duration_in_frames:4d}f  {caption_source:<12} {len(captions):2d} words",
+            flush=True,
         )
 
     if sources_seen == {"WordBoundary"}:

@@ -114,6 +114,22 @@ class TestGenerateTts(unittest.TestCase):
         for cap in captions:
             self.assertIsNone(cap["confidence"])
 
+    def test_sanitize_tts_text_normalizes_and_strips(self) -> None:
+        raw = (
+            "“Boost” & power — 20% at 200°F or 90°C, angle 45°; "
+            "F = m×a + 1 → *fast* **now** <tag>_`#~ 🔥\u200b‘go’–fast!"
+        )
+        cleaned = generate_tts.sanitize_tts_text(raw)
+        self.assertEqual(
+            cleaned,
+            '"Boost" and power, 20 percent at 200 degrees Fahrenheit or 90 degrees Celsius, '
+            "angle 45 degrees; F equals m times a plus 1 to fast now tag 'go', fast!",
+        )
+        self.assertNotIn("\u200b", cleaned)
+        self.assertNotIn("🔥", cleaned)
+        self.assertNotIn("<", cleaned)
+        self.assertNotIn(">", cleaned)
+
 
 if __name__ == "__main__":
     unittest.main()

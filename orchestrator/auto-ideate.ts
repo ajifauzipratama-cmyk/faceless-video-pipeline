@@ -539,6 +539,7 @@ function buildManifestPrompt(
     "- EVERY segment must use \"visualType\": \"scene_3d\" and a valid \"props.preset\" from the catalog above.",
     "- Segment ids must be unique lowercase slugs matching /^[a-z0-9][a-z0-9_-]*$/ (e.g. \"hook\", \"problem\", \"stage-1\", ..., \"cta\").",
     "- Narration length: 10 to 18 words per segment (hook segment MUST be <= 16 words). Never exceed 20 words.",
+    "- STRICT TTS SAFETY (plain spoken English ASCII ONLY): Every segment's narration must contain ONLY plain ASCII letters, numbers, spaces, and basic punctuation (. , ! ? ' \" - : ;). STRICTLY FORBIDDEN in narration: symbols (&, %, °, =, +, <, >, ×, →, —, –), markdown (**, *, _, `, #, ~), and emojis. Always spell symbols out as spoken words (\"and\", \"percent\", \"degrees\", \"equals\", \"plus\", \"times\", \"to\").",
     "- Use crisp sentence punctuation (periods, commas, question marks) so word-level captions break cleanly.",
     "- pauseAfterMs: between 150 and 240 (last segment may use 220–300).",
     "- Zero AI fluff or clichés! Banned phrases include:",
@@ -550,6 +551,9 @@ function buildManifestPrompt(
     retrySection,
   ].join("\n");
 }
+
+const FORBIDDEN_NARRATION_CHARS_RE = /[&%°=+<>×→—–*_`#~]/;
+const NON_ASCII_RE = /[^\x20-\x7E]/;
 
 function validateGeneratedManifest(
   candidate: unknown,
@@ -615,6 +619,16 @@ function validateGeneratedManifest(
     }
     if (words < 7 || words > 20) {
       errors.push(`segments[${idx}] ("${seg.id}") has ${words} words (must be 7–20 words).`);
+    }
+    if (FORBIDDEN_NARRATION_CHARS_RE.test(seg.narration)) {
+      errors.push(
+        `segments[${idx}] ("${seg.id}") narration contains forbidden symbol or markdown characters; spell them out in plain English words.`,
+      );
+    }
+    if (NON_ASCII_RE.test(seg.narration)) {
+      errors.push(
+        `segments[${idx}] ("${seg.id}") narration contains non-ASCII characters (curly quotes, dashes, symbols, or emoji); use plain ASCII only.`,
+      );
     }
     if (seg.visualType !== "scene_3d") {
       errors.push(

@@ -113,7 +113,10 @@ jobs:
         run: npm ci
 
       - name: Install Python dependencies
-        run: pip install -r requirements.txt
+        run: |
+          pip install -r requirements.txt
+          pip install --upgrade edge-tts
+          python3 -c "import importlib.metadata; print('edge-tts version:', importlib.metadata.version('edge-tts'))"
 
       - name: Cache Remotion headless browser
         uses: actions/cache@v4
