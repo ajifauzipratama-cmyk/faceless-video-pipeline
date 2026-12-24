@@ -117,10 +117,25 @@ def load_manifest(path: Path) -> dict[str, Any]:
             "pauseAfterMs": pause_after,
             "bgOpacity": float(seg.get("bgOpacity", 0.35)),
         }
-        for opt_key in ("bgMediaQuery", "bgMediaUrl", "bgPexelsQuery", "sfxQuery"):
+        for opt_key in ("bgMediaQuery", "bgMediaUrl", "bgPexelsQuery", "sfxQuery", "imageQuery"):
             opt_val = seg.get(opt_key)
             if isinstance(opt_val, str) and opt_val.strip():
                 seg_entry[opt_key] = opt_val.strip()
+        raw_pills = seg.get("cardPills")
+        if isinstance(raw_pills, list):
+            card_pills: list[dict[str, str]] = []
+            for pill in raw_pills[:2]:
+                if not isinstance(pill, dict):
+                    continue
+                label = pill.get("label")
+                if not isinstance(label, str) or not label.strip():
+                    continue
+                tone = pill.get("tone", "neutral")
+                if tone not in ("hot", "cool", "neutral"):
+                    tone = "neutral"
+                card_pills.append({"label": label.strip(), "tone": tone})
+            if card_pills:
+                seg_entry["cardPills"] = card_pills
         segments.append(seg_entry)
 
     status = data.get("status", "draft")
@@ -725,7 +740,7 @@ def main(argv: list[str] | None = None) -> int:
             "captionSource": caption_source,
             "captions": captions,
         }
-        for opt_key in ("bgMediaQuery", "bgMediaUrl", "bgPexelsQuery", "sfxQuery"):
+        for opt_key in ("bgMediaQuery", "bgMediaUrl", "bgPexelsQuery", "sfxQuery", "imageQuery", "cardPills"):
             if opt_key in seg:
                 timeline_seg[opt_key] = seg[opt_key]
         timeline_segments.append(timeline_seg)

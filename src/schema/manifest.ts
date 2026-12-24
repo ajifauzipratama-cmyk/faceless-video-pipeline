@@ -145,6 +145,15 @@ export const scene3dPropsSchema = z
   })
   .strict();
 
+export const cardPillSchema = z
+  .object({
+    label: z.string().trim().min(1).max(16),
+    tone: z.enum(["hot", "cool", "neutral"]).default("neutral"),
+  })
+  .strict();
+
+export type CardPill = z.infer<typeof cardPillSchema>;
+
 const segmentBase = {
   id: z
     .string()
@@ -159,6 +168,8 @@ const segmentBase = {
   bgOpacity: z.number().min(0).max(1).default(0.35),
   bgPexelsQuery: z.string().trim().min(1).optional(),
   sfxQuery: z.string().trim().min(1).max(40).optional(),
+  imageQuery: z.string().trim().min(1).max(60).optional(),
+  cardPills: z.array(cardPillSchema).max(2).optional(),
 };
 
 export const titleCardSegmentSchema = z

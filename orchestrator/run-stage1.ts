@@ -35,6 +35,11 @@ import {
   slugifySfxQuery,
   type OpenverseSfxResult,
 } from "./fetch-openverse";
+import {
+  fetchOpenverseImage,
+  slugifyImageQuery,
+  type OpenverseImageResult,
+} from "./fetch-openverse-image";
 import { assertRenderGate, lintManifest, type LintIssue } from "./lib/manifest-lint";
 import {
   masterAudioMixAndLoudnorm,
@@ -93,6 +98,21 @@ type QaAudioReport = {
   unavailableSfxSources: string[];
 };
 
+type QaOpenverseImageEntry = {
+  segmentId: string;
+  query: string;
+  status: "cache" | "downloaded" | "skipped_or_miss";
+  provider?: string;
+  imageId?: string;
+  title?: string;
+  license?: string;
+};
+
+type QaVisualReport = {
+  openverseImages: QaOpenverseImageEntry[];
+  unavailableImageSources: string[];
+};
+
 type QaReport = {
   videoId: string;
   mode: RenderMode;
@@ -113,6 +133,7 @@ type QaReport = {
   };
   stockQueries?: StockQueryPlanItem[];
   stockMedia?: StockMediaRunStats;
+  visual?: QaVisualReport;
   audio?: QaAudioReport;
   timeline?: {
     totalDurationInFrames: number;
@@ -241,7 +262,8 @@ function syncToPublicActiveRun(
   timelinePath: string,
   timeline: Timeline,
   publicActiveRunDir: string,
-): number {
+  resolvedImageFiles: Map<string, string>,
+): { mediaFileCount: number; imageFileCount: number } {
   rmSync(publicActiveRunDir, { recursive: true, force: true });
   const publicAudioDir = path.join(publicActiveRunDir, "audio");
   mkdirSync(publicAudioDir, { recursive: true });
@@ -265,7 +287,19 @@ function syncToPublicActiveRun(
     mediaFileCount = readdirSync(runMediaDir).filter((name) => !name.startsWith(".tmp_")).length;
   }
 
-  return mediaFileCount;
+  let imageFileCount = 0;
+  if (resolvedImageFiles.size > 0) {
+    const publicImagesDir = path.join(publicActiveRunDir, "images");
+    mkdirSync(publicImagesDir, { recursive: true });
+    for (const [slug, srcPath] of resolvedImageFiles.entries()) {
+      if (existsSync(srcPath)) {
+        copyFileSync(srcPath, path.join(publicImagesDir, `${slug}.jpg`));
+        imageFileCount += 1;
+      }
+    }
+  }
+
+  return { mediaFileCount, imageFileCount };
 }
 
 function writeQaReport(outDir: string, report: QaReport): string {
@@ -382,6 +416,16 @@ async function main(): Promise<number> {
       console.log("[DRY-RUN] No stock media queries defined in manifest.");
     }
 
+    const imageQueries = manifest.segments
+      .filter((s) => Boolean(s.imageQuery))
+      .map((s) => ({ segmentId: s.id, query: s.imageQuery! }));
+    if (imageQueries.length > 0) {
+      console.log(`[DRY-RUN] Openverse image queries planned (${imageQueries.length}):`);
+      for (const item of imageQueries) {
+        console.log(`  - ${item.segmentId}: imageQuery="${item.query}"`);
+      }
+    }
+
     const reportPath = writeQaReport(outDir, {
       videoId,
       mode,
@@ -430,6 +474,74 @@ async function main(): Promise<number> {
   );
 
   const timeline = timelineSchema.parse(JSON.parse(readFileSync(timelinePath, "utf-8")));
+
+  // Step (c2): Resolve optional Openverse CC0 photos for hybrid photo+3D segments
+  const unavailableImageSources = new Set<string>();
+  const imageSlugCache = new Map<string, OpenverseImageResult | null>();
+  const resolvedImageFiles = new Map<string, string>();
+  const openverseImageReport: QaOpenverseImageEntry[] = [];
+  let madeUncachedImageCall = false;
+  let timelineMutated = false;
+
+  for (const segment of timeline.segments) {
+    if (!segment.imageQuery) {
+      continue;
+    }
+    const slug = slugifyImageQuery(segment.imageQuery);
+    let imgResult: OpenverseImageResult | null;
+    if (imageSlugCache.has(slug)) {
+      imgResult = imageSlugCache.get(slug) ?? null;
+    } else {
+      if (madeUncachedImageCall) {
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+      }
+      imgResult = await fetchOpenverseImage(segment.imageQuery, {
+        unavailableSources: unavailableImageSources,
+        repoRoot: REPO_ROOT,
+      });
+      if (!imgResult || imgResult.source === "downloaded") {
+        madeUncachedImageCall = true;
+      }
+      imageSlugCache.set(slug, imgResult);
+    }
+
+    if (imgResult) {
+      segment.imageSrc = `active-run/images/${slug}.jpg`;
+      resolvedImageFiles.set(slug, imgResult.filePath);
+      timelineMutated = true;
+      openverseImageReport.push({
+        segmentId: segment.id,
+        query: segment.imageQuery,
+        status: imgResult.source,
+        provider: imgResult.provider,
+        imageId: imgResult.id,
+        title: imgResult.title,
+        license: imgResult.license,
+      });
+    } else {
+      delete segment.imageSrc;
+      openverseImageReport.push({
+        segmentId: segment.id,
+        query: segment.imageQuery,
+        status: "skipped_or_miss",
+      });
+    }
+  }
+
+  if (openverseImageReport.length > 0) {
+    const resolvedImages = openverseImageReport.filter((e) => e.status !== "skipped_or_miss").length;
+    console.log(
+      `✔ Openverse images summary — resolved=${resolvedImages}/${openverseImageReport.length}` +
+        (unavailableImageSources.size > 0
+          ? `, unavailableHosts=[${Array.from(unavailableImageSources).sort().join(", ")}]`
+          : ""),
+    );
+  }
+
+  if (timelineMutated) {
+    writeFileSync(timelinePath, `${JSON.stringify(timeline, null, 2)}\n`, "utf-8");
+  }
+
   const plan = computeSegmentPlacements(
     timeline.segments,
     getThemeTransitionFrames(timeline.theme),
@@ -441,9 +553,15 @@ async function main(): Promise<number> {
 
   // Step (d): Sync runs/<id>/ -> public/active-run/
   console.log("\n[4/6] Syncing artifacts to public/active-run/...");
-  const mediaFileCount = syncToPublicActiveRun(runDir, timelinePath, timeline, publicActiveRunDir);
+  const { mediaFileCount, imageFileCount } = syncToPublicActiveRun(
+    runDir,
+    timelinePath,
+    timeline,
+    publicActiveRunDir,
+    resolvedImageFiles,
+  );
   console.log(
-    `✔ Synced ${timeline.segments.length} audio file(s), ${mediaFileCount} media file(s), and timeline.json to ${publicActiveRunDir}`,
+    `✔ Synced ${timeline.segments.length} audio file(s), ${mediaFileCount} media file(s), ${imageFileCount} photo card image(s), and timeline.json to ${publicActiveRunDir}`,
   );
 
   const remotion = resolveRemotionBin(REPO_ROOT);
@@ -496,6 +614,10 @@ async function main(): Promise<number> {
         estimatedDurationSec: estimatedSec,
       },
       stockMedia: stockMediaStats,
+      visual: {
+        openverseImages: openverseImageReport,
+        unavailableImageSources: Array.from(unavailableImageSources).sort(),
+      },
       timeline: {
         totalDurationInFrames: timeline.totalDurationInFrames,
         effectiveTotalFrames: plan.effectiveTotalFrames,

@@ -10,10 +10,13 @@ import {
 } from "remotion";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 import type {
+  CardPill,
   Scene3DFocusSide,
   Scene3DPreset,
   Scene3DSpeedMode,
+  VideoTheme,
 } from "../../schema/manifest";
+import { PhotoCardStage } from "../components/PhotoCardStage";
 import { toActiveRunMediaPath } from "../lib/media-path";
 import { FONTS, LAYOUT, RADIUS, SAFE_ZONE } from "../tokens";
 import { EnginePiston3D } from "./EnginePiston3D";
@@ -35,6 +38,9 @@ export type Scene3DProps = {
   boosted?: boolean;
   segmentDurationInFrames: number;
   modelAvailable?: boolean;
+  imageSrc?: string;
+  cardPills?: CardPill[];
+  theme?: VideoTheme;
 };
 
 type CameraRigProps = {
@@ -348,38 +354,45 @@ export const Scene3D: React.FC<Scene3DProps> = ({
   boosted = false,
   segmentDurationInFrames,
   modelAvailable = false,
+  imageSrc,
+  cardPills,
+  theme = "bright_explainer",
 }) => {
-  let sceneNode: React.ReactNode;
-  if (preset === "gearbox_ratio") {
-    sceneNode = <GearboxRatio3D />;
-  } else if (preset === "engine_piston") {
-    sceneNode = <EnginePiston3D boosted={boosted} />;
-  } else if (preset === "intercooler_flow") {
-    sceneNode = <IntercoolerFlow3D />;
-  } else if (preset === "glb_model" && modelFile && modelAvailable) {
-    sceneNode = (
-      <Suspense
-        fallback={
-          <TurboCutaway3D
-            cutaway={cutaway}
-            focusSide={focusSide}
-            speedMode={speedMode}
-            segmentDurationInFrames={segmentDurationInFrames}
-          />
-        }
-      >
-        <GlbModel src={staticFile(toActiveRunMediaPath(modelFile))} />
-      </Suspense>
-    );
-  } else {
-    sceneNode = (
-      <TurboCutaway3D
-        cutaway={cutaway}
-        focusSide={focusSide}
-        speedMode={speedMode}
-        segmentDurationInFrames={segmentDurationInFrames}
-      />
-    );
+  const showPhotoCard = Boolean(imageSrc);
+
+  let sceneNode: React.ReactNode = null;
+  if (!showPhotoCard) {
+    if (preset === "gearbox_ratio") {
+      sceneNode = <GearboxRatio3D />;
+    } else if (preset === "engine_piston") {
+      sceneNode = <EnginePiston3D boosted={boosted} />;
+    } else if (preset === "intercooler_flow") {
+      sceneNode = <IntercoolerFlow3D />;
+    } else if (preset === "glb_model" && modelFile && modelAvailable) {
+      sceneNode = (
+        <Suspense
+          fallback={
+            <TurboCutaway3D
+              cutaway={cutaway}
+              focusSide={focusSide}
+              speedMode={speedMode}
+              segmentDurationInFrames={segmentDurationInFrames}
+            />
+          }
+        >
+          <GlbModel src={staticFile(toActiveRunMediaPath(modelFile))} />
+        </Suspense>
+      );
+    } else {
+      sceneNode = (
+        <TurboCutaway3D
+          cutaway={cutaway}
+          focusSide={focusSide}
+          speedMode={speedMode}
+          segmentDurationInFrames={segmentDurationInFrames}
+        />
+      );
+    }
   }
 
   const accentColor =
@@ -395,15 +408,24 @@ export const Scene3D: React.FC<Scene3DProps> = ({
 
   return (
     <AbsoluteFill>
-      <ExplainerStage3D>
+      <ExplainerStage3D theme={theme}>
         <CameraRig
           preset={preset}
-          focusSide={focusSide}
-          cameraMove={cameraMove}
+          focusSide={showPhotoCard ? "both" : focusSide}
+          cameraMove={showPhotoCard ? "orbit_slow" : cameraMove}
           segmentDurationInFrames={segmentDurationInFrames}
         />
-        {sceneNode}
+        {!showPhotoCard ? sceneNode : null}
       </ExplainerStage3D>
+
+      {showPhotoCard && imageSrc ? (
+        <PhotoCardStage
+          imageSrc={imageSrc}
+          cardPills={cardPills}
+          theme={theme}
+          segmentDurationInFrames={segmentDurationInFrames}
+        />
+      ) : null}
 
       {badgeTop ? (
         <PillBadge
@@ -414,7 +436,7 @@ export const Scene3D: React.FC<Scene3DProps> = ({
         />
       ) : null}
 
-      {calloutLabel ? (
+      {calloutLabel && !showPhotoCard ? (
         <CalloutAnnotation
           label={calloutLabel}
           focusSide={focusSide}

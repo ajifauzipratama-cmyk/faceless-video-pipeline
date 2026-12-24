@@ -30,6 +30,9 @@ export const calculateShortMetadata: CalculateMetadataFunction<ShortVideoProps> 
     if (seg.resolvedBgMedia?.src) {
       candidatePaths.add(toActiveRunMediaPath(seg.resolvedBgMedia.src));
     }
+    if (seg.imageSrc) {
+      candidatePaths.add(toActiveRunMediaPath(seg.imageSrc));
+    }
     if (seg.visualType === "media_frame") {
       const localRef = seg.props.file ?? seg.props.src;
       if (localRef) {

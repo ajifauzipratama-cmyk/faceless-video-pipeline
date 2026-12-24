@@ -77,11 +77,11 @@ export function normalizeMetadataCandidate(raw: unknown): unknown {
 
   if (typeof obj.title === "string") {
     let title = obj.title.replace(/\s+/g, " ").trim();
-    if (title.length > 70) {
-      const sliced = title.slice(0, 70);
+    if (title.length > 65) {
+      const sliced = title.slice(0, 65);
       const lastSpace = sliced.lastIndexOf(" ");
       title = (lastSpace > 40 ? sliced.slice(0, lastSpace) : sliced).trim();
-      console.log(`  [guard] Trimmed metadata.title to ${title.length} chars (<= 70).`);
+      console.log(`  [guard] Trimmed metadata.title to ${title.length} chars (<= 65).`);
     }
     normalized.title = title;
   }
@@ -120,6 +120,8 @@ export function normalizeMetadataCandidate(raw: unknown): unknown {
 
   return normalized;
 }
+
+const MAX_IMAGE_QUERIES_PER_VIDEO = 3;
 
 export function validateAndGuardManifest(
   candidate: unknown,
@@ -181,11 +183,13 @@ export function validateAndGuardManifest(
 
   const cameraMoves = new Set<string>();
 
-  // Programmatic variety & SFX hygiene adjustments (avoid wasting Gemini retries)
+  // Programmatic variety, hybrid photo, & SFX hygiene adjustments
   let runPreset = "";
   let runStartIdx = 0;
   let runLength = 0;
   let sfxQueryCount = 0;
+  let imageQueryCount = 0;
+  let prevHasImage = false;
 
   manifest.segments.forEach((seg, idx) => {
     const words = countWords(seg.narration);
@@ -211,6 +215,7 @@ export function validateAndGuardManifest(
       );
       runPreset = "";
       runLength = 0;
+      prevHasImage = false;
       return;
     }
     if (!allowedPresets.has(seg.props.preset)) {
@@ -219,13 +224,40 @@ export function validateAndGuardManifest(
       );
     }
 
-    // Track consecutive identical preset runs
-    if (seg.props.preset === runPreset) {
+    // Hybrid 70:30 guards: max 3 imageQuery, never 2 consecutive imageQuery
+    let hasValidImage = Boolean(seg.imageQuery);
+    if (hasValidImage && prevHasImage) {
+      delete seg.imageQuery;
+      delete seg.cardPills;
+      hasValidImage = false;
+      console.log(
+        `  [guard] Removed consecutive imageQuery on segment #${idx + 1} ("${seg.id}") — photo cards must alternate with 3D.`,
+      );
+    } else if (hasValidImage) {
+      imageQueryCount += 1;
+      if (imageQueryCount > MAX_IMAGE_QUERIES_PER_VIDEO) {
+        delete seg.imageQuery;
+        delete seg.cardPills;
+        hasValidImage = false;
+        console.log(
+          `  [guard] Trimmed extra imageQuery on segment #${idx + 1} ("${seg.id}") to keep <= ${MAX_IMAGE_QUERIES_PER_VIDEO} per video.`,
+        );
+      }
+    }
+    prevHasImage = hasValidImage;
+
+    // Photo cards act as a visual break and reset the consecutive 3D preset counter.
+    if (hasValidImage) {
+      runPreset = "";
+      runStartIdx = idx;
+      runLength = 0;
+    } else if (seg.props.preset === runPreset) {
       runLength += 1;
       const prevSeg = manifest.segments[idx - 1];
       if (
         prevSeg &&
         prevSeg.visualType === "scene_3d" &&
+        !prevSeg.imageQuery &&
         prevSeg.props.cameraMove === seg.props.cameraMove
       ) {
         const curIdx = CAMERA_MOVE_CYCLE.indexOf(seg.props.cameraMove);
@@ -369,9 +401,15 @@ function buildCopywriterPrompt(
     "- STRICTLY OBEY every preset's physicalFacts above. NEVER invent tooth counts, blade counts, cylinder counts, colors, or airflow directions that contradict physicalFacts (for example, gearbox_ratio has an 8-tooth orange driver gear and a 24-tooth blue driven gear — NEVER call it a 10-tooth or 30-tooth gear).",
     "- Technical labels (badgeTop, calloutLabel, badgeBottom) MUST match the exact mechanical direction narrated (e.g., small 8-tooth gear driving large 24-tooth gear is \"SPEED REDUCTION\" / \"TORQUE MULTIPLIER\", NEVER \"SPEED MULTIPLIER\" or \"TRIPLE RPM\").",
     "",
-    "VISUAL VARIETY & SFX RULES:",
+    "VISUAL VARIETY, HYBRID 70:30 PHOTO & SFX RULES:",
     varietyRule,
-    "- Whenever 2 or more consecutive segments share the same preset, you MUST assign a different cameraMove (orbit_slow | zoom_in | pan_side) to each consecutive segment.",
+    "- HYBRID 70:30 FORMAT (REQUIRED on 8–9 segment videos): Include \"imageQuery\" on 2 to 3 key segments (~25–35% of the video) to display a real-world CC0 photo card floating over the podium:",
+    "  * Strongly recommended: Segment 1 (hook) uses a concrete real-world photo as a scroll-stopper, plus 1–2 cutaway moments mid-story (or final CTA if fitting).",
+    "  * NEVER put \"imageQuery\" on 2 consecutive segments — photo segments MUST alternate with 3D segments.",
+    "  * Every segment with \"imageQuery\" MUST STILL include a relevant \"props.preset\" as an automatic 3D fallback if the photo fails to download.",
+    "  * \"imageQuery\" must be 2–5 concrete, photographable English words (max 60 chars, e.g. \"turbocharger car engine bay\", \"aluminum car intercooler\", \"manual car gear shifter\", \"car piston cylinder\"). FORBIDDEN: abstract concepts like \"thermodynamics\", \"massive horsepower\", or \"speed reduction\".",
+    "  * Optional \"cardPills\" (array of 0–2 items, ONLY on segments with \"imageQuery\" when genuinely useful): { \"label\": \"SHORT LABEL\", \"tone\": \"hot\" | \"cool\" | \"neutral\" } where label is 1–2 words (max 16 chars).",
+    "- Whenever 2 or more consecutive 3D-only segments share the same preset, you MUST assign a different cameraMove (orbit_slow | zoom_in | pan_side) to each consecutive segment.",
     "- Optional segment-level \"sfxQuery\" (1–3 simple lowercase English words, max 40 chars, e.g. \"engine rev\", \"car engine\", \"air hiss\", \"metal click\", \"gear shift\", \"turbo whistle\"): include on AT MOST 3–4 key segments per video (NOT every segment, to keep audio clean).",
     "",
     "SEGMENT & WRITING RULES:",
@@ -389,7 +427,7 @@ function buildCopywriterPrompt(
     "- Segment 1 must be a punchy visual hook inspired by brief.hookIdea. Final segment must be a short comment-provoking question/debate inspired by brief.ctaQuestion.",
     "",
     "YOUTUBE SHORTS METADATA RULES:",
-    "- title: punchy, accurate, curiosity-driven, <= 70 characters, NO fake clickbait.",
+    "- title: short, punchy, curiosity-driven, <= 65 characters, NO fake clickbait, and MUST use DIFFERENT phrasing from brief.topic (do NOT copy brief.topic verbatim).",
     "- description: 1–2 crisp sentences summarizing what the viewer learns.",
     "- hashtags: 3 to 5 relevant hashtags (each starting with #), MUST include #shorts.",
     "- pinnedComment: short engaging question aligned with the final CTA to spark comments.",

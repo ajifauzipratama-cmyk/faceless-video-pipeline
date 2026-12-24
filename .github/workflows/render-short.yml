@@ -140,6 +140,14 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-openverse-sfx-v1-
 
+      - name: Cache Openverse CC0 Images
+        uses: actions/cache@v4
+        with:
+          path: assets/images/image-cache
+          key: ${{ runner.os }}-openverse-img-v1-${{ github.run_id }}
+          restore-keys: |
+            ${{ runner.os }}-openverse-img-v1-
+
       - name: Ensure Remotion browser
         run: npx remotion browser ensure
 

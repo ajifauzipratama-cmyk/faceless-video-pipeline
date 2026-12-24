@@ -311,8 +311,11 @@ function formatTelegramMessage(
   const hook = manifest.segments[0]?.narration ?? "";
   const segLines = manifest.segments.map((seg, i) => {
     const preset = seg.visualType === "scene_3d" ? seg.props.preset : seg.visualType;
+    const visualTag = seg.imageQuery
+      ? `PHOTO: "${seg.imageQuery}" | fallback: ${preset}`
+      : preset;
     const badge = seg.visualType === "scene_3d" && seg.props.badgeTop ? ` — ${seg.props.badgeTop}` : "";
-    return `${i + 1}. <code>${escapeTelegramHtml(seg.id)}</code> [${escapeTelegramHtml(preset)}]${escapeTelegramHtml(badge)}`;
+    return `${i + 1}. <code>${escapeTelegramHtml(seg.id)}</code> [${escapeTelegramHtml(visualTag)}]${escapeTelegramHtml(badge)}`;
   });
 
   const criticLabel = revised
@@ -789,7 +792,10 @@ async function generateOneEpisode(
     console.log(`  [dry-run] Critic : ${criticReview.score}/10 (revised=${revised})`);
     for (const seg of validatedManifest.segments) {
       const preset = seg.visualType === "scene_3d" ? seg.props.preset : seg.visualType;
-      console.log(`    - ${seg.id} [${preset}] (${countWords(seg.narration)}w): "${seg.narration}"`);
+      const visualTag = seg.imageQuery
+        ? `PHOTO: "${seg.imageQuery}" | fallback: ${preset}`
+        : preset;
+      console.log(`    - ${seg.id} [${visualTag}] (${countWords(seg.narration)}w): "${seg.narration}"`);
     }
     upsertHistoryEntry(history, {
       videoId: validatedManifest.videoId,

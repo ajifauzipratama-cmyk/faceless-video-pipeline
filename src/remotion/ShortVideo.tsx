@@ -101,6 +101,12 @@ export const ShortVideo: React.FC<ShortVideoProps> = ({
           const fgAvailable = fgPath
             ? Boolean(mediaAvailability[toActiveRunMediaPath(fgPath)])
             : false;
+          const photoStaticPath = segment.imageSrc
+            ? toActiveRunMediaPath(segment.imageSrc)
+            : undefined;
+          const photoAvailable = photoStaticPath
+            ? Boolean(mediaAvailability[photoStaticPath])
+            : false;
 
           const bgStaticPath =
             !isBright &&
@@ -157,7 +163,12 @@ export const ShortVideo: React.FC<ShortVideoProps> = ({
                     </>
                   ) : null}
 
-                  <SegmentVisual segment={segment} mediaAvailable={fgAvailable} />
+                  <SegmentVisual
+                    segment={segment}
+                    mediaAvailable={fgAvailable}
+                    photoAvailable={photoAvailable}
+                    theme={theme}
+                  />
                   <KineticCaption captions={segment.captions} captionStyle={captionStyle} />
                 </AbsoluteFill>
               </TransitionSeries.Sequence>

@@ -74,6 +74,13 @@ function findMaxConsecutivePresetRun(draftManifest: unknown): MaxPresetRun {
       continue;
     }
 
+    const hasImage = typeof segObj.imageQuery === "string" && segObj.imageQuery.trim().length > 0;
+    if (hasImage) {
+      curPreset = "";
+      curLength = 0;
+      continue;
+    }
+
     if (preset === curPreset) {
       curLength += 1;
     } else {
@@ -114,7 +121,7 @@ function buildCriticPrompt(
       : "";
 
   return [
-    "You are a strict automotive engineering reviewer auditing a draft 3D explainer Shorts manifest before rendering.",
+    "You are a strict automotive engineering reviewer auditing a draft hybrid 3D + real-photo explainer Shorts manifest before rendering.",
     "",
     `TOPIC BRIEF (targetPresets count = ${brief.targetPresets.length}):`,
     JSON.stringify(brief, null, 2),
@@ -126,21 +133,23 @@ function buildCriticPrompt(
     JSON.stringify(draftManifest, null, 2),
     validationSection,
     "",
-    "EVALUATE OBJECTIVELY ACROSS 4 CRITERIA:",
+    "EVALUATE OBJECTIVELY ACROSS 5 CRITERIA:",
     "(a) Automotive physics & mechanics accuracy: Are all cause-and-effect claims scientifically correct?",
     "(b) physicalFacts alignment: Do ALL narrated counts, colors, directions, and parts match the exact 3D preset physicalFacts (e.g., gearbox_ratio has 8-tooth orange pinion and 24-tooth blue gear, turbo_cutaway has 9 blades per wheel and hot side on left, intercooler_flow flows left-to-right hot-to-cold)?",
-    "(c) UI label direction vs narration: Do badgeTop, calloutLabel, and badgeBottom accurately match the narrated mechanical direction (e.g., small gear driving large gear MUST be SPEED REDUCTION / TORQUE MULTIPLIER, NEVER SPEED MULTIPLIER or TRIPLE RPM)?",
+    "(c) UI label direction vs narration: Do badgeTop, calloutLabel, badgeBottom, and cardPills accurately match the narrated mechanical direction (e.g., small gear driving large gear MUST be SPEED REDUCTION / TORQUE MULTIPLIER, NEVER SPEED MULTIPLIER or TRIPLE RPM)?",
     "(d) Narrative flow & preset transitions: Does the story progress logically from hook to CTA, and is every preset choice relevant to what is being narrated (no jarring/forced jumps to unrelated presets)?",
+    "(e) Hybrid 70:30 photo integration: Are 2–3 segments using concrete, photographable imageQuery terms (NOT abstract words like 'thermodynamics' or 'massive horsepower') that match the narration, with NO 2 consecutive photo segments and a valid fallback 3D preset on every photo segment?",
     "",
     "STRICT SCORING & APPROVAL PROHIBITIONS:",
     "- You are FORBIDDEN from giving score 10/10 OR approved: true if ANY of the following occur:",
-    "  1. On a topic with >= 2 targetPresets, 4 or more consecutive segments use the same preset (mark severity: \"critical\", approved: false, score <= 6).",
+    "  1. On a topic with >= 2 targetPresets, 4 or more consecutive 3D-only segments use the same preset (mark severity: \"critical\", approved: false, score <= 6).",
     "  2. Any preset transition feels forced or unrelated to what the segment narrates (mark severity: \"critical\", approved: false, score <= 7).",
     "  3. Narration is overly repetitive across segments, repeating the same idea without advancing the explanation (mark severity: \"critical\" if multiple segments stall, otherwise at least severity: \"minor\" and score <= 8).",
-    "- NEVER give 10/10 if issues is non-empty. Reserve 10/10 strictly for flawless, crisp, non-repetitive scripts with zero issues.",
+    "  4. An imageQuery is abstract/unphotographable, irrelevant to narration, or placed on 2 consecutive segments (mark severity: \"critical\" if clearly broken/irrelevant, otherwise \"minor\").",
+    "- Calibrate strictly: reserve 9.5–10/10 ONLY when the hook, pacing, hybrid 3D/photo variety, technical accuracy, and title/labels are genuinely sharp with zero stiff repetition or flaws. NEVER give 10/10 if issues is non-empty.",
     "",
     "SEVERITY RULES:",
-    "- Use severity \"critical\" for factual/physics errors, contradictions with physicalFacts, backwards/misleading UI labels, 4+ consecutive identical presets on a multi-preset topic, forced/irrelevant preset jumps, or severely repetitive narration.",
+    "- Use severity \"critical\" for factual/physics errors, contradictions with physicalFacts, backwards/misleading UI labels, 4+ consecutive identical 3D presets on a multi-preset topic, forced/irrelevant preset jumps, unphotographable/irrelevant imageQuery, or severely repetitive narration.",
     "- Use severity \"minor\" for small phrasing, pacing, or polish suggestions.",
     "- Set approved to false IF AND ONLY IF there is at least one \"critical\" issue.",
     "- Score from 1 to 10 (integer or 0.5 step; 9–10 = accurate and ready to ship, <= 7 if critical issues exist).",

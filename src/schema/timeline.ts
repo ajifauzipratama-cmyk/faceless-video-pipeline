@@ -43,6 +43,7 @@ const timingFields = {
   captions: z.array(captionSchema),
   resolvedMedia: resolvedMediaSchema.optional(),
   resolvedBgMedia: resolvedMediaSchema.optional(),
+  imageSrc: z.string().trim().min(1).optional(),
 };
 
 export const timelineSegmentSchema = z.discriminatedUnion("visualType", [

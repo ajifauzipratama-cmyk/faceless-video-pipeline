@@ -1,5 +1,6 @@
 import React from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
+import type { VideoTheme } from "../../schema/manifest";
 import type { TimelineSegment } from "../../schema/timeline";
 import { Scene3D } from "../three/Scene3D";
 import { VISUAL_AREA } from "../tokens";
@@ -13,11 +14,15 @@ import { TitleCard } from "./TitleCard";
 export type SegmentVisualProps = {
   segment: TimelineSegment;
   mediaAvailable?: boolean;
+  photoAvailable?: boolean;
+  theme?: VideoTheme;
 };
 
 export const SegmentVisual: React.FC<SegmentVisualProps> = ({
   segment,
   mediaAvailable = false,
+  photoAvailable = false,
+  theme = "dark_telemetry",
 }) => {
   const frame = useCurrentFrame();
 
@@ -39,6 +44,9 @@ export const SegmentVisual: React.FC<SegmentVisualProps> = ({
         {...segment.props}
         segmentDurationInFrames={segment.durationInFrames}
         modelAvailable={mediaAvailable}
+        imageSrc={photoAvailable ? segment.imageSrc : undefined}
+        cardPills={segment.cardPills}
+        theme={theme}
       />
     );
   }
