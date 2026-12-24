@@ -1,0 +1,158 @@
+{
+  "videoId": "auto-3d-20261224-intercooler-boost-density",
+  "language": "en",
+  "status": "approved",
+  "voice": "en-US-AndrewNeural",
+  "rate": "+4%",
+  "theme": "bright_explainer",
+  "showSafeZone": false,
+  "bgmMood": "tech",
+  "bgmVolumeDb": -18,
+  "enableSfx": true,
+  "segments": [
+    {
+      "id": "hook",
+      "narration": "Cramming more air into your engine spikes temperatures instantly, threatening severe detonation.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "BOOST PHYSICS",
+        "badgeBottom": "COMPRESSION HEAT",
+        "cutaway": true,
+        "cameraMove": "zoom_in",
+        "focusSide": "cold",
+        "speedMode": "spool_up",
+        "calloutLabel": "SPOOLING UP",
+        "boosted": false
+      }
+    },
+    {
+      "id": "turbo-action",
+      "narration": "A turbocharger spins past one hundred thousand RPM, pulling ambient air and compressing it forcefully.",
+      "pauseAfterMs": 190,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "TURBOCHARGER",
+        "badgeBottom": "HIGH RPM SHAFT",
+        "cutaway": true,
+        "cameraMove": "pan_side",
+        "focusSide": "shaft",
+        "speedMode": "steady",
+        "calloutLabel": "SHAFT LINK",
+        "boosted": false
+      }
+    },
+    {
+      "id": "physics-law",
+      "narration": "Compressing gas forces molecules together, rapidly increasing kinetic energy and thermal output.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "intercooler_flow",
+        "badgeTop": "THERMODYNAMICS",
+        "badgeBottom": "HEAT SPIKE",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "HOT AIR INLET",
+        "boosted": false
+      }
+    },
+    {
+      "id": "problem-heat",
+      "narration": "Hot air expands, reducing oxygen density per cubic inch and robbing your engine of efficiency.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "intercooler_flow",
+        "badgeTop": "OXYGEN DENSITY",
+        "badgeBottom": "EXPANDED AIR",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "LOW DENSITY",
+        "boosted": false
+      }
+    },
+    {
+      "id": "intercooler-intro",
+      "narration": "Enter the intercooler, a specialized heat exchanger pulling thermal energy away from the charge.",
+      "pauseAfterMs": 190,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "intercooler_flow",
+        "badgeTop": "HEAT EXCHANGER",
+        "badgeBottom": "FINS AND TUBES",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "CORE COOLING",
+        "boosted": false
+      }
+    },
+    {
+      "id": "dense-airflow",
+      "narration": "Air exits tightly packed and bright blue, delivering dense oxygen straight into combustion cylinders.",
+      "pauseAfterMs": 190,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "DENSE CHARGE",
+        "badgeBottom": "MAX OXYGEN",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "COLD DENSE AIR",
+        "boosted": true
+      }
+    },
+    {
+      "id": "engine-power",
+      "narration": "Colder air prevents destructive knock, allowing higher boost levels and massive reliable horsepower gains.",
+      "pauseAfterMs": 220,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "COMBUSTION",
+        "badgeBottom": "SAFE BOOST",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "HIGH PRESSURE",
+        "boosted": true
+      }
+    },
+    {
+      "id": "cta",
+      "narration": "Would you choose a front-mount intercooler or a compact water-methanol setup?",
+      "pauseAfterMs": 300,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "intercooler_flow",
+        "badgeTop": "YOUR SETUP",
+        "badgeBottom": "JOIN THE DEBATE",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "COMMENT BELOW",
+        "boosted": false
+      }
+    }
+  ]
+}

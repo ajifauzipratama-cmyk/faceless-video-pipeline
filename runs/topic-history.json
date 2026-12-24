@@ -37,5 +37,17 @@
       "intercooler_flow"
     ],
     "createdAt": "2026-12-24T10:25:00Z"
+  },
+  {
+    "videoId": "auto-3d-20261224-intercooler-boost-density",
+    "topic": "Why Compressing Air Makes It Hot (and How Intercoolers Save Your Engine)",
+    "theme": "bright_explainer",
+    "status": "approved",
+    "presetsUsed": [
+      "turbo_cutaway",
+      "intercooler_flow",
+      "engine_piston"
+    ],
+    "createdAt": "2026-12-24T13:21:31.007Z"
   }
 ]
