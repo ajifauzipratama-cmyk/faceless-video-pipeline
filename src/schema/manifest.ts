@@ -116,6 +116,7 @@ export const scene3dPresetSchema = z.enum([
   "gearbox_ratio",
   "engine_piston",
   "intercooler_flow",
+  "planetary_gear",
   "glb_model",
 ]);
 export const scene3dFocusSideSchema = z.enum(["both", "hot", "cold", "shaft"]);

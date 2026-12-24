@@ -111,6 +111,37 @@
         "mechanical advantage in automotive transmissions",
         "speed reduction vs torque boost"
       ]
+    },
+    {
+      "id": "planetary_gear",
+      "type": "procedural",
+      "label": "Planetary Gear Set",
+      "description": "Procedural 3D planetary gear transmission featuring a central sun gear, three revolving planet gears, a carrier plate, and an outer ring gear.",
+      "physicalFacts": [
+        "Features 1 central sun gear in vibrant orange with 10 teeth",
+        "Features 3 orbiting planet gears in royal blue with 12 teeth each",
+        "Features 1 outer ring gear in dark slate with 34 internal teeth",
+        "Includes a rigid carrier plate disc connecting planet gear axles",
+        "Smooth continuous rotational animation driven deterministically by frame time"
+      ],
+      "supportedProps": {
+        "cameraMove": "orbit_slow | zoom_in | pan_side",
+        "badgeTop": "SHORT UPPERCASE PILL LABEL AT TOP OF SAFE ZONE",
+        "badgeBottom": "SHORT UPPERCASE PILL LABEL ABOVE CAPTIONS",
+        "calloutLabel": "OPTIONAL SHORT POINTER ANNOTATION INSIDE SAFE ZONE"
+      },
+      "suitableTopics": [
+        "EV electric drive unit reduction gears",
+        "Hybrid vehicle power split devices",
+        "Automatic transmission gear sets"
+      ],
+      "keywords": [
+        "planetary gear",
+        "epicyclic",
+        "transmission",
+        "reduction gear",
+        "ev powertrain"
+      ]
     }
   ]
 }
