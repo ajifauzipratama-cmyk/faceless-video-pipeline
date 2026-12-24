@@ -3,6 +3,7 @@ import { AbsoluteFill, Html5Audio, Sequence, staticFile } from "remotion";
 import { springTiming, TransitionSeries } from "@remotion/transitions";
 import { fade } from "@remotion/transitions/fade";
 import { slide } from "@remotion/transitions/slide";
+import { resolveCaptionStyle } from "../schema/manifest";
 import type { Timeline } from "../schema/timeline";
 import { KineticCaption } from "./components/KineticCaption";
 import { ProgressBar } from "./components/ProgressBar";
@@ -11,7 +12,7 @@ import { SegmentVisual } from "./components/SegmentVisual";
 import { StockVideoLayer } from "./components/StockVideoLayer";
 import { TelemetryBackdrop } from "./components/TelemetryBackdrop";
 import { toActiveRunMediaPath } from "./lib/media-path";
-import { computeSegmentPlacements } from "./lib/transition-plan";
+import { computeSegmentPlacements, getThemeTransitionFrames } from "./lib/transition-plan";
 import { COLORS, FONTS, SPRING_SMOOTH } from "./tokens";
 
 export type ShortVideoProps = {
@@ -21,7 +22,7 @@ export type ShortVideoProps = {
   mediaAvailability?: Record<string, boolean>;
 };
 
-function getTransitionPresentation(index: number) {
+function getDarkTransitionPresentation(index: number) {
   const mod = index % 3;
   if (mod === 1) {
     return slide({ direction: "from-right" });
@@ -32,14 +33,23 @@ function getTransitionPresentation(index: number) {
   return fade();
 }
 
+function getBrightTransitionPresentation(index: number) {
+  return index % 2 === 1 ? fade() : slide({ direction: "from-right" });
+}
+
 export const ShortVideo: React.FC<ShortVideoProps> = ({
   timeline,
   showSafeZone,
   mediaAvailability = {},
 }) => {
+  const theme = timeline?.theme ?? "dark_telemetry";
+  const isBright = theme === "bright_explainer";
+  const captionStyle = resolveCaptionStyle(theme, timeline?.captionStyle);
+  const transitionFrames = getThemeTransitionFrames(theme);
+
   const plan = useMemo(
-    () => (timeline ? computeSegmentPlacements(timeline.segments) : null),
-    [timeline],
+    () => (timeline ? computeSegmentPlacements(timeline.segments, transitionFrames) : null),
+    [timeline, transitionFrames],
   );
 
   if (!timeline || !plan) {
@@ -65,8 +75,18 @@ export const ShortVideo: React.FC<ShortVideoProps> = ({
   const showGuide = (showSafeZone ?? timeline.showSafeZone) === true;
 
   return (
-    <AbsoluteFill style={{ backgroundColor: COLORS.background }}>
-      <TelemetryBackdrop />
+    <AbsoluteFill
+      style={
+        isBright
+          ? {
+              backgroundImage: "linear-gradient(180deg, #DCEEFF 0%, #EEF6FF 58%, #F7FAFC 100%)",
+            }
+          : {
+              backgroundColor: COLORS.background,
+            }
+      }
+    >
+      {!isBright ? <TelemetryBackdrop /> : null}
 
       {/* Visual scenes, optional moving backgrounds, & captions with TransitionSeries */}
       <TransitionSeries>
@@ -75,13 +95,18 @@ export const ShortVideo: React.FC<ShortVideoProps> = ({
           const fgPath =
             segment.visualType === "media_frame"
               ? (segment.resolvedMedia?.src ?? segment.props.file ?? segment.props.src)
-              : undefined;
+              : segment.visualType === "scene_3d" && segment.props.preset === "glb_model"
+                ? segment.props.modelFile
+                : undefined;
           const fgAvailable = fgPath
             ? Boolean(mediaAvailability[toActiveRunMediaPath(fgPath)])
             : false;
 
           const bgStaticPath =
-            segment.visualType !== "media_frame" && segment.resolvedBgMedia?.src
+            !isBright &&
+            segment.visualType !== "media_frame" &&
+            segment.visualType !== "scene_3d" &&
+            segment.resolvedBgMedia?.src
               ? toActiveRunMediaPath(segment.resolvedBgMedia.src)
               : null;
           const bgAvailable =
@@ -94,7 +119,11 @@ export const ShortVideo: React.FC<ShortVideoProps> = ({
             <React.Fragment key={segment.id}>
               {idx > 0 && placement.transitionInFrames > 0 ? (
                 <TransitionSeries.Transition
-                  presentation={getTransitionPresentation(idx)}
+                  presentation={
+                    isBright
+                      ? getBrightTransitionPresentation(idx)
+                      : getDarkTransitionPresentation(idx)
+                  }
                   timing={springTiming({
                     config: SPRING_SMOOTH,
                     durationInFrames: placement.transitionInFrames,
@@ -129,7 +158,7 @@ export const ShortVideo: React.FC<ShortVideoProps> = ({
                   ) : null}
 
                   <SegmentVisual segment={segment} mediaAvailable={fgAvailable} />
-                  <KineticCaption captions={segment.captions} />
+                  <KineticCaption captions={segment.captions} captionStyle={captionStyle} />
                 </AbsoluteFill>
               </TransitionSeries.Sequence>
             </React.Fragment>
@@ -152,7 +181,7 @@ export const ShortVideo: React.FC<ShortVideoProps> = ({
         );
       })}
 
-      <ProgressBar />
+      <ProgressBar theme={theme} />
       {showGuide ? <SafeZoneGuide /> : null}
     </AbsoluteFill>
   );

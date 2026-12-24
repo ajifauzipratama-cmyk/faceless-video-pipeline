@@ -1,4 +1,5 @@
 export const TRANSITION_FRAMES = 10;
+export const BRIGHT_TRANSITION_FRAMES = 8;
 
 export type SegmentPlacement = {
   effectiveStartFrame: number;
@@ -13,15 +14,24 @@ export type TransitionPlan = {
   transitionStartFrames: number[];
 };
 
-export function getTransitionFrames(prevDuration: number, nextDuration: number): number {
+export function getThemeTransitionFrames(theme?: string): number {
+  return theme === "bright_explainer" ? BRIGHT_TRANSITION_FRAMES : TRANSITION_FRAMES;
+}
+
+export function getTransitionFrames(
+  prevDuration: number,
+  nextDuration: number,
+  maxFrames = TRANSITION_FRAMES,
+): number {
   return Math.min(
-    TRANSITION_FRAMES,
+    maxFrames,
     Math.max(0, Math.floor(Math.min(prevDuration, nextDuration) / 2)),
   );
 }
 
 export function computeSegmentPlacements(
   segments: ReadonlyArray<{ durationInFrames: number }>,
+  maxTransitionFrames = TRANSITION_FRAMES,
 ): TransitionPlan {
   const placements: SegmentPlacement[] = [];
   let totalTransitionOverlap = 0;
@@ -38,7 +48,11 @@ export function computeSegmentPlacements(
     }
 
     const prev = placements[i - 1];
-    const transitionInFrames = getTransitionFrames(prev.durationInFrames, durationInFrames);
+    const transitionInFrames = getTransitionFrames(
+      prev.durationInFrames,
+      durationInFrames,
+      maxTransitionFrames,
+    );
     totalTransitionOverlap += transitionInFrames;
 
     placements.push({

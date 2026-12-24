@@ -12,6 +12,19 @@ export const httpUrlSchema = z
     "URL must start with http:// or https://",
   );
 
+export const themeSchema = z.enum(["dark_telemetry", "bright_explainer"]);
+export const captionStyleSchema = z.enum(["pill_dark", "outline_yellow"]);
+
+export type VideoTheme = z.infer<typeof themeSchema>;
+export type CaptionStyle = z.infer<typeof captionStyleSchema>;
+
+export function resolveCaptionStyle(
+  theme: VideoTheme,
+  captionStyle?: CaptionStyle,
+): CaptionStyle {
+  return captionStyle ?? (theme === "bright_explainer" ? "outline_yellow" : "pill_dark");
+}
+
 export const titleCardPropsSchema = z
   .object({
     kicker: z.string().trim().min(1).optional(),
@@ -92,6 +105,22 @@ export const mediaFramePropsSchema = z
   })
   .strict();
 
+export const scene3dPropsSchema = z
+  .object({
+    preset: z.enum(["turbo_cutaway", "gearbox_ratio", "glb_model"]),
+    modelFile: z
+      .string()
+      .trim()
+      .min(1)
+      .regex(safeRelativePathPattern, "modelFile must be a relative path without '..'")
+      .optional(),
+    badgeTop: z.string().trim().min(1).optional(),
+    badgeBottom: z.string().trim().min(1).optional(),
+    cutaway: z.boolean().default(false),
+    cameraMove: z.enum(["orbit_slow", "zoom_in", "pan_side"]).default("orbit_slow"),
+  })
+  .strict();
+
 const segmentBase = {
   id: z
     .string()
@@ -155,6 +184,14 @@ export const mediaFrameSegmentSchema = z
   })
   .strict();
 
+export const scene3dSegmentSchema = z
+  .object({
+    ...segmentBase,
+    visualType: z.literal("scene_3d"),
+    props: scene3dPropsSchema,
+  })
+  .strict();
+
 export const segmentSchema = z.discriminatedUnion("visualType", [
   titleCardSegmentSchema,
   statHighlightSegmentSchema,
@@ -162,6 +199,7 @@ export const segmentSchema = z.discriminatedUnion("visualType", [
   revGaugeSegmentSchema,
   specCompareSegmentSchema,
   mediaFrameSegmentSchema,
+  scene3dSegmentSchema,
 ]);
 
 export const manifestSchema = z
@@ -179,6 +217,8 @@ export const manifestSchema = z
       .string()
       .regex(/^[+-]\d{1,3}%$/, "rate must match format like '+0%', '+10%', or '-5%'")
       .default("+0%"),
+    theme: themeSchema.default("dark_telemetry"),
+    captionStyle: captionStyleSchema.optional(),
     showSafeZone: z.boolean().default(false),
     bgmVolumeDb: z.number().min(-40).max(0).default(-18),
     enableSfx: z.boolean().default(true),

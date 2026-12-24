@@ -1,8 +1,13 @@
 import React from "react";
 import { interpolate, useCurrentFrame, useVideoConfig } from "remotion";
+import type { VideoTheme } from "../../schema/manifest";
 import { COLORS, LAYOUT } from "../tokens";
 
-export const ProgressBar: React.FC = () => {
+export type ProgressBarProps = {
+  theme?: VideoTheme;
+};
+
+export const ProgressBar: React.FC<ProgressBarProps> = ({ theme = "dark_telemetry" }) => {
   const frame = useCurrentFrame();
   const { durationInFrames } = useVideoConfig();
 
@@ -14,6 +19,8 @@ export const ProgressBar: React.FC = () => {
         })
       : 100;
 
+  const isBright = theme === "bright_explainer";
+
   return (
     <div
       style={{
@@ -22,7 +29,7 @@ export const ProgressBar: React.FC = () => {
         left: 0,
         right: 0,
         height: LAYOUT.progressBarHeight,
-        backgroundColor: COLORS.border,
+        backgroundColor: isBright ? "rgba(15, 23, 42, 0.12)" : COLORS.border,
         pointerEvents: "none",
       }}
     >

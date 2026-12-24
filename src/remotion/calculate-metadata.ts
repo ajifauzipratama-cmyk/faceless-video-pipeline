@@ -1,7 +1,7 @@
 import { staticFile, type CalculateMetadataFunction } from "remotion";
 import { timelineSchema } from "../schema/timeline";
 import { toActiveRunMediaPath } from "./lib/media-path";
-import { computeSegmentPlacements } from "./lib/transition-plan";
+import { computeSegmentPlacements, getThemeTransitionFrames } from "./lib/transition-plan";
 import type { ShortVideoProps } from "./ShortVideo";
 
 export const calculateShortMetadata: CalculateMetadataFunction<ShortVideoProps> = async ({
@@ -17,7 +17,10 @@ export const calculateShortMetadata: CalculateMetadataFunction<ShortVideoProps> 
   }
 
   const timeline = timelineSchema.parse(await res.json());
-  const plan = computeSegmentPlacements(timeline.segments);
+  const plan = computeSegmentPlacements(
+    timeline.segments,
+    getThemeTransitionFrames(timeline.theme),
+  );
 
   const candidatePaths = new Set<string>();
   for (const seg of timeline.segments) {
@@ -32,6 +35,13 @@ export const calculateShortMetadata: CalculateMetadataFunction<ShortVideoProps> 
       if (localRef) {
         candidatePaths.add(toActiveRunMediaPath(localRef));
       }
+    }
+    if (
+      seg.visualType === "scene_3d" &&
+      seg.props.preset === "glb_model" &&
+      seg.props.modelFile
+    ) {
+      candidatePaths.add(toActiveRunMediaPath(seg.props.modelFile));
     }
   }
 

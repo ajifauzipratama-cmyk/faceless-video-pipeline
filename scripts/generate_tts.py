@@ -44,6 +44,7 @@ VISUAL_TYPES = {
     "rev_gauge",
     "spec_compare",
     "media_frame",
+    "scene_3d",
 }
 
 
@@ -129,12 +130,19 @@ def load_manifest(path: Path) -> dict[str, Any]:
     if not isinstance(bgm_volume_db, (int, float)) or isinstance(bgm_volume_db, bool):
         bgm_volume_db = DEFAULT_BGM_VOLUME_DB
 
+    theme = data.get("theme") or "dark_telemetry"
+    caption_style = data.get("captionStyle") or (
+        "outline_yellow" if theme == "bright_explainer" else "pill_dark"
+    )
+
     return {
         "videoId": video_id.strip(),
         "language": data.get("language") or DEFAULT_LANGUAGE,
         "status": status,
         "voice": data.get("voice") or DEFAULT_VOICE,
         "rate": data.get("rate") or DEFAULT_RATE,
+        "theme": theme,
+        "captionStyle": caption_style,
         "showSafeZone": bool(data.get("showSafeZone", DEFAULT_SHOW_SAFE_ZONE)),
         "bgmVolumeDb": bgm_volume_db,
         "enableSfx": bool(data.get("enableSfx", DEFAULT_ENABLE_SFX)),
@@ -564,6 +572,8 @@ def main(argv: list[str] | None = None) -> int:
         "fps": FPS,
         "width": WIDTH,
         "height": HEIGHT,
+        "theme": manifest["theme"],
+        "captionStyle": manifest["captionStyle"],
         "showSafeZone": manifest["showSafeZone"],
         "bgmVolumeDb": manifest["bgmVolumeDb"],
         "enableSfx": manifest["enableSfx"],

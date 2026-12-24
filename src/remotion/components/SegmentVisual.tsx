@@ -1,6 +1,7 @@
 import React from "react";
 import { AbsoluteFill, interpolate, useCurrentFrame } from "remotion";
 import type { TimelineSegment } from "../../schema/timeline";
+import { Scene3D } from "../three/Scene3D";
 import { VISUAL_AREA } from "../tokens";
 import { BulletList } from "./BulletList";
 import { MediaFrame } from "./MediaFrame";
@@ -20,7 +21,7 @@ export const SegmentVisual: React.FC<SegmentVisualProps> = ({
 }) => {
   const frame = useCurrentFrame();
 
-  // MediaFrame manages its own video/image zoom and safe-zone overlay positioning
+  // MediaFrame and Scene3D manage their own full-bleed stage, camera motion, and safe-zone overlays
   if (segment.visualType === "media_frame") {
     return (
       <MediaFrame
@@ -28,6 +29,16 @@ export const SegmentVisual: React.FC<SegmentVisualProps> = ({
         resolvedMedia={segment.resolvedMedia}
         segmentDurationInFrames={segment.durationInFrames}
         mediaAvailable={mediaAvailable}
+      />
+    );
+  }
+
+  if (segment.visualType === "scene_3d") {
+    return (
+      <Scene3D
+        {...segment.props}
+        segmentDurationInFrames={segment.durationInFrames}
+        modelAvailable={mediaAvailable}
       />
     );
   }

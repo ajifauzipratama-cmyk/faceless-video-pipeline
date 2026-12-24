@@ -1,0 +1,52 @@
+{
+  "videoId": "auto-3d-01",
+  "language": "en",
+  "status": "approved",
+  "voice": "en-US-AndrewNeural",
+  "rate": "+5%",
+  "theme": "bright_explainer",
+  "showSafeZone": false,
+  "bgmVolumeDb": -18,
+  "enableSfx": true,
+  "segments": [
+    {
+      "id": "hook",
+      "narration": "Your engine wastes heat out the exhaust. A turbo steals it back.",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "badgeTop": "EXHAUST POWER",
+        "badgeBottom": "FREE BOOST"
+      },
+      "pauseAfterMs": 200
+    },
+    {
+      "id": "inside-turbo",
+      "narration": "Hot exhaust spins the turbine wheel, forcing cold compressed air into your engine.",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "cutaway": true,
+        "cameraMove": "zoom_in",
+        "badgeTop": "INSIDE THE TURBO",
+        "badgeBottom": "200,000 RPM"
+      },
+      "pauseAfterMs": 200
+    },
+    {
+      "id": "gear-ratio",
+      "narration": "Small wheel spins three times faster, turning airflow into serious power.",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "badgeTop": "SPEED RATIO",
+        "badgeBottom": "1 : 3 SPIN"
+      },
+      "pauseAfterMs": 350
+    }
+  ]
+}

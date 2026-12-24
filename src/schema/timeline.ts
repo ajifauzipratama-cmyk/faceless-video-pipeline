@@ -1,10 +1,13 @@
 import { z } from "zod";
 import {
   bulletListSegmentSchema,
+  captionStyleSchema,
   mediaFrameSegmentSchema,
   revGaugeSegmentSchema,
+  scene3dSegmentSchema,
   specCompareSegmentSchema,
   statHighlightSegmentSchema,
+  themeSchema,
   titleCardSegmentSchema,
 } from "./manifest";
 
@@ -48,6 +51,7 @@ export const timelineSegmentSchema = z.discriminatedUnion("visualType", [
   revGaugeSegmentSchema.extend(timingFields).strict(),
   specCompareSegmentSchema.extend(timingFields).strict(),
   mediaFrameSegmentSchema.extend(timingFields).strict(),
+  scene3dSegmentSchema.extend(timingFields).strict(),
 ]);
 
 export const timelineSchema = z.object({
@@ -59,6 +63,8 @@ export const timelineSchema = z.object({
   fps: z.literal(30),
   width: z.literal(1080),
   height: z.literal(1920),
+  theme: themeSchema.default("dark_telemetry"),
+  captionStyle: captionStyleSchema.optional(),
   showSafeZone: z.boolean(),
   bgmVolumeDb: z.number().min(-40).max(0).default(-18),
   enableSfx: z.boolean().default(true),

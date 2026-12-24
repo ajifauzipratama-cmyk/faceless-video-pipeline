@@ -17,7 +17,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { VIDEO_FPS, VIDEO_HEIGHT, VIDEO_WIDTH } from "../src/config/video";
 import { countWords, estimateManifestMs, estimateSegmentMs } from "../src/lib/estimate";
-import { computeSegmentPlacements } from "../src/remotion/lib/transition-plan";
+import {
+  computeSegmentPlacements,
+  getThemeTransitionFrames,
+} from "../src/remotion/lib/transition-plan";
 import { manifestSchema } from "../src/schema/manifest";
 import { timelineSchema, type Timeline } from "../src/schema/timeline";
 import {
@@ -395,7 +398,14 @@ async function main(): Promise<number> {
   );
 
   const timeline = timelineSchema.parse(JSON.parse(readFileSync(timelinePath, "utf-8")));
-  const plan = computeSegmentPlacements(timeline.segments);
+  const plan = computeSegmentPlacements(
+    timeline.segments,
+    getThemeTransitionFrames(timeline.theme),
+  );
+  const has3DScene = manifest.segments.some((s) => s.visualType === "scene_3d");
+  if (has3DScene) {
+    console.log("  3D scene detected — enabling --gl=swangle (and --concurrency=2 for video render)");
+  }
 
   // Step (d): Sync runs/<id>/ -> public/active-run/
   console.log("\n[4/6] Syncing artifacts to public/active-run/...");
@@ -486,19 +496,19 @@ async function main(): Promise<number> {
         const fileName = `preview_seg_${String(idx + 1).padStart(2, "0")}.png`;
         const outPath = path.join(outDir, fileName);
 
-        runCommand(
-          remotion.cmd,
-          [
-            ...remotion.prefixArgs,
-            "still",
-            bundleDir,
-            "Short9x16",
-            outPath,
-            `--frame=${frame}`,
-            `--props=${inputProps}`,
-          ],
-          `remotion still ${fileName}`,
-        );
+        const stillArgs = [
+          ...remotion.prefixArgs,
+          "still",
+          bundleDir,
+          "Short9x16",
+          outPath,
+          `--frame=${frame}`,
+          `--props=${inputProps}`,
+        ];
+        if (has3DScene) {
+          stillArgs.push("--gl=swangle");
+        }
+        runCommand(remotion.cmd, stillArgs, `remotion still ${fileName}`);
 
         const sizeBytes = statSync(outPath).size;
         totalBytes += sizeBytes;
@@ -528,20 +538,20 @@ async function main(): Promise<number> {
       const masterFileName = `${videoId}_short.mp4`;
       const masterPath = path.join(outDir, masterFileName);
 
-      runCommand(
-        remotion.cmd,
-        [
-          ...remotion.prefixArgs,
-          "render",
-          bundleDir,
-          "Short9x16",
-          rawPath,
-          "--codec=h264",
-          "--pixel-format=yuv420p",
-          `--props=${inputProps}`,
-        ],
-        "remotion render",
-      );
+      const renderArgs = [
+        ...remotion.prefixArgs,
+        "render",
+        bundleDir,
+        "Short9x16",
+        rawPath,
+        "--codec=h264",
+        "--pixel-format=yuv420p",
+        `--props=${inputProps}`,
+      ];
+      if (has3DScene) {
+        renderArgs.push("--gl=swangle", "--concurrency=2");
+      }
+      runCommand(remotion.cmd, renderArgs, "remotion render");
 
       if (!existsSync(rawPath) || statSync(rawPath).size === 0) {
         throw new Error(`Rendered raw video is missing or empty: ${rawPath}`);
