@@ -8,6 +8,11 @@ on:
         required: false
         type: string
         default: ""
+      model:
+        description: "Optional Gemini model override (defaults to vars.GEMINI_MODEL or gemini-3.5-flash-lite)"
+        required: false
+        type: string
+        default: ""
       dry_run:
         description: "Preview generated manifest without committing or sending Telegram"
         required: false
@@ -44,7 +49,7 @@ jobs:
           FORCED_TOPIC: ${{ inputs.topic }}
           DRY_RUN: ${{ inputs.dry_run }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+          GEMINI_MODEL: ${{ inputs.model || vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |

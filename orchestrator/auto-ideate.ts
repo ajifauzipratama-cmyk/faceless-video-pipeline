@@ -61,7 +61,7 @@ const RUNS_DIR = path.join(REPO_ROOT, "runs");
 const HISTORY_PATH = path.join(RUNS_DIR, "topic-history.json");
 const NEEDS_ASSET_PATH = path.join(RUNS_DIR, "needs-asset.json");
 
-const DEFAULT_GEMINI_MODEL = "gemini-2.5-flash";
+const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
 const DEFAULT_VOICE = "en-US-AndrewNeural";
 const DEFAULT_RATE = "+4%";
 const DEFAULT_THEME = "bright_explainer" as const;
@@ -117,7 +117,7 @@ function printUsage(): void {
       "",
       "Environment variables:",
       "  GEMINI_API_KEY      (required) Gemini API key sent via x-goog-api-key header",
-      "  GEMINI_MODEL        (optional) Default: gemini-2.5-flash",
+      "  GEMINI_MODEL        (optional) Default: gemini-3.5-flash-lite",
       "  TELEGRAM_BOT_TOKEN  (optional) Bot token for draft summary notification",
       "  TELEGRAM_CHAT_ID    (optional) Chat ID for draft summary notification",
     ].join("\n"),
@@ -291,7 +291,8 @@ async function callGeminiJson<T>(
   apiKey: string,
   model: string,
 ): Promise<{ parsed: T; rawText: string }> {
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`;
+  const normalizedModel = model.trim().replace(/^models\//i, "") || DEFAULT_GEMINI_MODEL;
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(normalizedModel)}:generateContent`;
 
   let response: Response;
   try {
