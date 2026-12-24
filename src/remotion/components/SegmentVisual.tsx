@@ -20,11 +20,12 @@ export const SegmentVisual: React.FC<SegmentVisualProps> = ({
 }) => {
   const frame = useCurrentFrame();
 
-  // MediaFrame manages its own Ken Burns motion and safe-zone overlay positioning
+  // MediaFrame manages its own video/image zoom and safe-zone overlay positioning
   if (segment.visualType === "media_frame") {
     return (
       <MediaFrame
         {...segment.props}
+        resolvedMedia={segment.resolvedMedia}
         segmentDurationInFrames={segment.durationInFrames}
         mediaAvailable={mediaAvailable}
       />

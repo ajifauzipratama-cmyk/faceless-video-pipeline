@@ -1,5 +1,6 @@
 import { staticFile, type CalculateMetadataFunction } from "remotion";
 import { timelineSchema } from "../schema/timeline";
+import { toActiveRunMediaPath } from "./lib/media-path";
 import { computeSegmentPlacements } from "./lib/transition-plan";
 import type { ShortVideoProps } from "./ShortVideo";
 
@@ -18,25 +19,33 @@ export const calculateShortMetadata: CalculateMetadataFunction<ShortVideoProps> 
   const timeline = timelineSchema.parse(await res.json());
   const plan = computeSegmentPlacements(timeline.segments);
 
+  const candidatePaths = new Set<string>();
+  for (const seg of timeline.segments) {
+    if (seg.resolvedMedia?.src) {
+      candidatePaths.add(toActiveRunMediaPath(seg.resolvedMedia.src));
+    }
+    if (seg.resolvedBgMedia?.src) {
+      candidatePaths.add(toActiveRunMediaPath(seg.resolvedBgMedia.src));
+    }
+    if (seg.visualType === "media_frame") {
+      const localRef = seg.props.file ?? seg.props.src;
+      if (localRef) {
+        candidatePaths.add(toActiveRunMediaPath(localRef));
+      }
+    }
+  }
+
   const mediaAvailability: Record<string, boolean> = {};
-  const mediaSegments = timeline.segments.filter((s) => s.visualType === "media_frame");
   await Promise.all(
-    mediaSegments.map(async (seg) => {
-      if (seg.visualType !== "media_frame") {
-        return;
-      }
-      const key = seg.props.src;
-      if (key in mediaAvailability) {
-        return;
-      }
+    Array.from(candidatePaths).map(async (normPath) => {
       try {
-        const mediaRes = await fetch(staticFile(`active-run/media/${key}`), {
+        const mediaRes = await fetch(staticFile(normPath), {
           method: "HEAD",
           signal: abortSignal,
         });
-        mediaAvailability[key] = mediaRes.ok;
+        mediaAvailability[normPath] = mediaRes.ok;
       } catch {
-        mediaAvailability[key] = false;
+        mediaAvailability[normPath] = false;
       }
     }),
   );

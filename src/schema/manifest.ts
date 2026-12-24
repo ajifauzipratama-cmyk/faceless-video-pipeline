@@ -3,6 +3,15 @@ import { z } from "zod";
 const idPattern = /^[a-z0-9][a-z0-9_-]*$/;
 const safeRelativePathPattern = /^(?!\/)(?!.*\.\.)[^\0]+$/;
 
+export const httpUrlSchema = z
+  .string()
+  .trim()
+  .url()
+  .refine(
+    (u) => u.startsWith("https://") || u.startsWith("http://"),
+    "URL must start with http:// or https://",
+  );
+
 export const titleCardPropsSchema = z
   .object({
     kicker: z.string().trim().min(1).optional(),
@@ -61,11 +70,21 @@ export const specComparePropsSchema = z
 
 export const mediaFramePropsSchema = z
   .object({
+    file: z
+      .string()
+      .trim()
+      .min(1)
+      .regex(safeRelativePathPattern, "file must be a relative path without '..'")
+      .optional(),
     src: z
       .string()
       .trim()
       .min(1)
-      .regex(safeRelativePathPattern, "src must be a relative path without '..'"),
+      .regex(safeRelativePathPattern, "src must be a relative path without '..'")
+      .optional(),
+    mediaQuery: z.string().trim().min(1).optional(),
+    mediaUrl: httpUrlSchema.optional(),
+    pexelsQuery: z.string().trim().min(1).optional(),
     tag: z.string().trim().min(1).optional(),
     headline: z.string().trim().min(1),
     caption: z.string().trim().min(1).optional(),
@@ -82,6 +101,10 @@ const segmentBase = {
     ),
   narration: z.string().trim().min(1),
   pauseAfterMs: z.number().int().min(0).max(5000).default(250),
+  bgMediaQuery: z.string().trim().min(1).optional(),
+  bgMediaUrl: httpUrlSchema.optional(),
+  bgOpacity: z.number().min(0).max(1).default(0.35),
+  bgPexelsQuery: z.string().trim().min(1).optional(),
 };
 
 export const titleCardSegmentSchema = z

@@ -34,7 +34,7 @@ jobs:
   render:
     name: Stage 1 (${{ inputs.video_id }} · ${{ inputs.render_mode }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 20
 
     steps:
       - name: Checkout repository
@@ -90,6 +90,14 @@ jobs:
           path: node_modules/.remotion
           key: ${{ runner.os }}-remotion-browser-${{ hashFiles('package-lock.json') }}
 
+      - name: Cache Pixabay stock media
+        uses: actions/cache@v4
+        with:
+          path: assets_cache/stock
+          key: ${{ runner.os }}-stock-media-${{ inputs.video_id }}-${{ hashFiles(format('runs/{0}/manifest.json', inputs.video_id)) }}
+          restore-keys: |
+            ${{ runner.os }}-stock-media-
+
       - name: Ensure Remotion browser
         run: npx remotion browser ensure
 
@@ -99,6 +107,7 @@ jobs:
           RENDER_MODE: ${{ inputs.render_mode }}
           DRY_RUN: ${{ inputs.dry_run }}
           SHOW_SAFE_ZONE: ${{ inputs.show_safe_zone }}
+          PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
         run: |
           ARGS=(--video-id "$VIDEO_ID" --mode "$RENDER_MODE")
           if [ "$DRY_RUN" = "true" ]; then

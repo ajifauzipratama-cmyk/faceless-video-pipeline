@@ -96,15 +96,19 @@ def load_manifest(path: Path) -> dict[str, Any]:
         if not isinstance(pause_after, int) or isinstance(pause_after, bool) or pause_after < 0:
             raise ValueError(f"segments[{idx}].pauseAfterMs must be a non-negative integer")
 
-        segments.append(
-            {
-                "id": seg_id.strip(),
-                "narration": narration.strip(),
-                "visualType": visual_type,
-                "props": seg.get("props", {}),
-                "pauseAfterMs": pause_after,
-            }
-        )
+        seg_entry: dict[str, Any] = {
+            "id": seg_id.strip(),
+            "narration": narration.strip(),
+            "visualType": visual_type,
+            "props": seg.get("props", {}),
+            "pauseAfterMs": pause_after,
+            "bgOpacity": float(seg.get("bgOpacity", 0.35)),
+        }
+        for opt_key in ("bgMediaQuery", "bgMediaUrl", "bgPexelsQuery"):
+            opt_val = seg.get(opt_key)
+            if isinstance(opt_val, str) and opt_val.strip():
+                seg_entry[opt_key] = opt_val.strip()
+        segments.append(seg_entry)
 
     status = data.get("status", "draft")
     if status != "approved":
@@ -520,21 +524,24 @@ def main(argv: list[str] | None = None) -> int:
 
         referenced_mp3s.append(mp3_path)
 
-        timeline_segments.append(
-            {
-                "id": seg_id,
-                "narration": narration,
-                "visualType": seg["visualType"],
-                "props": seg["props"],
-                "pauseAfterMs": pause_after_ms,
-                "audioPath": f"{STATIC_PREFIX}/audio/{mp3_path.name}",
-                "audioDurationMs": audio_duration_ms,
-                "startFrame": start_frame,
-                "durationInFrames": duration_in_frames,
-                "captionSource": caption_source,
-                "captions": captions,
-            }
-        )
+        timeline_seg: dict[str, Any] = {
+            "id": seg_id,
+            "narration": narration,
+            "visualType": seg["visualType"],
+            "props": seg["props"],
+            "pauseAfterMs": pause_after_ms,
+            "bgOpacity": seg.get("bgOpacity", 0.35),
+            "audioPath": f"{STATIC_PREFIX}/audio/{mp3_path.name}",
+            "audioDurationMs": audio_duration_ms,
+            "startFrame": start_frame,
+            "durationInFrames": duration_in_frames,
+            "captionSource": caption_source,
+            "captions": captions,
+        }
+        for opt_key in ("bgMediaQuery", "bgMediaUrl", "bgPexelsQuery"):
+            if opt_key in seg:
+                timeline_seg[opt_key] = seg[opt_key]
+        timeline_segments.append(timeline_seg)
 
         print(
             f"  {seg_id:<18} {status_label:<4} {audio_duration_ms / 1000:5.2f}s  "

@@ -8,7 +8,9 @@ import { KineticCaption } from "./components/KineticCaption";
 import { ProgressBar } from "./components/ProgressBar";
 import { SafeZoneGuide } from "./components/SafeZoneGuide";
 import { SegmentVisual } from "./components/SegmentVisual";
+import { StockVideoLayer } from "./components/StockVideoLayer";
 import { TelemetryBackdrop } from "./components/TelemetryBackdrop";
+import { toActiveRunMediaPath } from "./lib/media-path";
 import { computeSegmentPlacements } from "./lib/transition-plan";
 import { COLORS, FONTS, SPRING_SMOOTH } from "./tokens";
 
@@ -66,14 +68,27 @@ export const ShortVideo: React.FC<ShortVideoProps> = ({
     <AbsoluteFill style={{ backgroundColor: COLORS.background }}>
       <TelemetryBackdrop />
 
-      {/* Visual scenes & captions with TransitionSeries */}
+      {/* Visual scenes, optional moving backgrounds, & captions with TransitionSeries */}
       <TransitionSeries>
         {timeline.segments.map((segment, idx) => {
           const placement = plan.placements[idx];
-          const mediaAvailable =
+          const fgPath =
             segment.visualType === "media_frame"
-              ? Boolean(mediaAvailability[segment.props.src])
-              : false;
+              ? (segment.resolvedMedia?.src ?? segment.props.file ?? segment.props.src)
+              : undefined;
+          const fgAvailable = fgPath
+            ? Boolean(mediaAvailability[toActiveRunMediaPath(fgPath)])
+            : false;
+
+          const bgStaticPath =
+            segment.visualType !== "media_frame" && segment.resolvedBgMedia?.src
+              ? toActiveRunMediaPath(segment.resolvedBgMedia.src)
+              : null;
+          const bgAvailable =
+            bgStaticPath !== null &&
+            segment.resolvedBgMedia?.mediaType === "video" &&
+            Boolean(mediaAvailability[bgStaticPath]);
+          const bgOpacity = segment.bgOpacity ?? 0.35;
 
           return (
             <React.Fragment key={segment.id}>
@@ -91,7 +106,29 @@ export const ShortVideo: React.FC<ShortVideoProps> = ({
                 name={`${segment.id} · ${segment.visualType}`}
               >
                 <AbsoluteFill>
-                  <SegmentVisual segment={segment} mediaAvailable={mediaAvailable} />
+                  {bgAvailable && bgStaticPath ? (
+                    <>
+                      <AbsoluteFill style={{ opacity: bgOpacity, overflow: "hidden" }}>
+                        <StockVideoLayer
+                          staticPath={bgStaticPath}
+                          clipDurationSec={segment.resolvedBgMedia?.clipDurationSec}
+                          segmentDurationInFrames={placement.durationInFrames}
+                          zoomFrom={1.02}
+                          zoomTo={1.08}
+                          filter="brightness(0.6) contrast(1.08)"
+                        />
+                      </AbsoluteFill>
+                      <AbsoluteFill
+                        style={{
+                          backgroundImage:
+                            "radial-gradient(circle at 50% 45%, rgba(9, 10, 13, 0.12) 0%, rgba(9, 10, 13, 0.72) 85%)",
+                          pointerEvents: "none",
+                        }}
+                      />
+                    </>
+                  ) : null}
+
+                  <SegmentVisual segment={segment} mediaAvailable={fgAvailable} />
                   <KineticCaption captions={segment.captions} />
                 </AbsoluteFill>
               </TransitionSeries.Sequence>

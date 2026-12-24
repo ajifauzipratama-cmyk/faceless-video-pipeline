@@ -1,23 +1,43 @@
 import React from "react";
-import { AbsoluteFill, Img, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from "remotion";
+import {
+  AbsoluteFill,
+  Img,
+  interpolate,
+  spring,
+  staticFile,
+  useCurrentFrame,
+  useVideoConfig,
+} from "remotion";
+import type { ResolvedMedia } from "../../schema/timeline";
+import { isVideoMediaPath, toActiveRunMediaPath } from "../lib/media-path";
 import { COLORS, FONTS, RADIUS, SAFE_ZONE, SPRING_SMOOTH, TYPE, VISUAL_AREA } from "../tokens";
+import { StockVideoLayer } from "./StockVideoLayer";
 
 export type MediaFrameProps = {
-  src: string;
+  file?: string;
+  src?: string;
+  mediaQuery?: string;
+  mediaUrl?: string;
+  pexelsQuery?: string;
   tag?: string;
   headline: string;
   caption?: string;
   kenBurns?: "zoom_in" | "zoom_out" | "pan_left" | "pan_right";
+  resolvedMedia?: ResolvedMedia;
   segmentDurationInFrames: number;
   mediaAvailable: boolean;
 };
 
 export const MediaFrame: React.FC<MediaFrameProps> = ({
+  file,
   src,
+  mediaQuery,
+  pexelsQuery,
   tag,
   headline,
   caption,
   kenBurns = "zoom_in",
+  resolvedMedia,
   segmentDurationInFrames,
   mediaAvailable,
 }) => {
@@ -28,32 +48,39 @@ export const MediaFrame: React.FC<MediaFrameProps> = ({
   const entrance = spring({ frame, fps, config: SPRING_SMOOTH });
   const wipe = spring({ frame: frame - 4, fps, config: SPRING_SMOOTH });
 
-  let scale = 1;
-  let translateX = 0;
+  const activePath = resolvedMedia?.src ?? file ?? src;
+  const activeStaticPath = activePath ? toActiveRunMediaPath(activePath) : null;
+  const isVideo =
+    activePath !== undefined &&
+    (resolvedMedia?.mediaType === "video" || isVideoMediaPath(activePath));
+  const fallbackLabel = mediaQuery ?? pexelsQuery ?? file ?? src ?? "NO MEDIA";
+
+  let imgScale = 1;
+  let imgTranslateX = 0;
 
   switch (kenBurns) {
     case "zoom_in":
-      scale = interpolate(frame, [0, maxFrame], [1.0, 1.12], {
+      imgScale = interpolate(frame, [0, maxFrame], [1.0, 1.12], {
         extrapolateLeft: "clamp",
         extrapolateRight: "clamp",
       });
       break;
     case "zoom_out":
-      scale = interpolate(frame, [0, maxFrame], [1.14, 1.02], {
+      imgScale = interpolate(frame, [0, maxFrame], [1.14, 1.02], {
         extrapolateLeft: "clamp",
         extrapolateRight: "clamp",
       });
       break;
     case "pan_left":
-      scale = 1.12;
-      translateX = interpolate(frame, [0, maxFrame], [24, -24], {
+      imgScale = 1.12;
+      imgTranslateX = interpolate(frame, [0, maxFrame], [24, -24], {
         extrapolateLeft: "clamp",
         extrapolateRight: "clamp",
       });
       break;
     case "pan_right":
-      scale = 1.12;
-      translateX = interpolate(frame, [0, maxFrame], [-24, 24], {
+      imgScale = 1.12;
+      imgTranslateX = interpolate(frame, [0, maxFrame], [-24, 24], {
         extrapolateLeft: "clamp",
         extrapolateRight: "clamp",
       });
@@ -62,28 +89,38 @@ export const MediaFrame: React.FC<MediaFrameProps> = ({
 
   return (
     <AbsoluteFill style={{ overflow: "hidden", backgroundColor: COLORS.background }}>
-      {mediaAvailable ? (
-        <AbsoluteFill
-          style={{
-            transform: `scale(${scale}) translateX(${translateX}px)`,
-            transformOrigin: "center center",
-          }}
-        >
-          <Img
-            src={staticFile(`active-run/media/${src}`)}
-            style={{
-              width: "100%",
-              height: "100%",
-              objectFit: "cover",
-            }}
+      {activeStaticPath && mediaAvailable ? (
+        isVideo ? (
+          <StockVideoLayer
+            staticPath={activeStaticPath}
+            clipDurationSec={resolvedMedia?.clipDurationSec}
+            segmentDurationInFrames={segmentDurationInFrames}
+            zoomFrom={1.04}
+            zoomTo={1.12}
           />
-        </AbsoluteFill>
+        ) : (
+          <AbsoluteFill
+            style={{
+              transform: `scale(${imgScale}) translateX(${imgTranslateX}px)`,
+              transformOrigin: "center center",
+            }}
+          >
+            <Img
+              src={staticFile(activeStaticPath)}
+              style={{
+                width: "100%",
+                height: "100%",
+                objectFit: "cover",
+              }}
+            />
+          </AbsoluteFill>
+        )
       ) : (
         <AbsoluteFill
           style={{
             backgroundColor: COLORS.surface,
             backgroundImage:
-              "repeating-linear-gradient(135deg, rgba(255, 77, 46, 0.04) 0px, rgba(255, 77, 46, 0.04) 2px, transparent 2px, transparent 28px), " +
+              "repeating-linear-gradient(135deg, rgba(255, 77, 46, 0.05) 0px, rgba(255, 77, 46, 0.05) 2px, transparent 2px, transparent 28px), " +
               "linear-gradient(to right, rgba(244, 245, 247, 0.04) 1px, transparent 1px), " +
               "linear-gradient(to bottom, rgba(244, 245, 247, 0.04) 1px, transparent 1px)",
             backgroundSize: "auto, 80px 80px, 80px 80px",
@@ -95,14 +132,14 @@ export const MediaFrame: React.FC<MediaFrameProps> = ({
           <div
             style={{
               border: `1.5px dashed ${COLORS.border}`,
-              backgroundColor: "rgba(9, 10, 13, 0.65)",
+              backgroundColor: "rgba(9, 10, 13, 0.72)",
               borderRadius: RADIUS.card,
               padding: "36px 48px",
               display: "flex",
               flexDirection: "column",
               alignItems: "center",
               gap: 12,
-              marginBottom: 200,
+              marginBottom: 240,
             }}
           >
             <span
@@ -114,7 +151,7 @@ export const MediaFrame: React.FC<MediaFrameProps> = ({
                 color: COLORS.accentPrimary,
               }}
             >
-              TELEMETRY FEED // OFFLINE
+              TELEMETRY FEED // STANDBY
             </span>
             <span
               style={{
@@ -123,17 +160,17 @@ export const MediaFrame: React.FC<MediaFrameProps> = ({
                 color: COLORS.textSecondary,
               }}
             >
-              {src}
+              {fallbackLabel}
             </span>
           </div>
         </AbsoluteFill>
       )}
 
-      {/* Dark editorial gradient overlay */}
+      {/* Dark top & bottom editorial gradient overlay for crisp legibility */}
       <AbsoluteFill
         style={{
           backgroundImage:
-            "linear-gradient(to bottom, rgba(9, 10, 13, 0.72) 0%, rgba(9, 10, 13, 0.18) 38%, rgba(9, 10, 13, 0.45) 62%, rgba(9, 10, 13, 0.92) 100%)",
+            "linear-gradient(to bottom, rgba(9, 10, 13, 0.82) 0%, rgba(9, 10, 13, 0.24) 36%, rgba(9, 10, 13, 0.42) 60%, rgba(9, 10, 13, 0.94) 100%)",
           pointerEvents: "none",
         }}
       />
@@ -188,7 +225,7 @@ export const MediaFrame: React.FC<MediaFrameProps> = ({
           position: "absolute",
           left: VISUAL_AREA.left,
           right: VISUAL_AREA.right,
-          bottom: VISUAL_AREA.bottom + 12,
+          bottom: VISUAL_AREA.bottom + 18,
           display: "flex",
           flexDirection: "column",
           alignItems: "flex-start",
@@ -219,7 +256,7 @@ export const MediaFrame: React.FC<MediaFrameProps> = ({
             lineHeight: 1.08,
             letterSpacing: -2,
             color: COLORS.textPrimary,
-            textShadow: "0 6px 24px rgba(0, 0, 0, 0.7)",
+            textShadow: "0 6px 24px rgba(0, 0, 0, 0.78)",
           }}
         >
           {headline}
@@ -232,7 +269,7 @@ export const MediaFrame: React.FC<MediaFrameProps> = ({
               fontWeight: 500,
               color: COLORS.textSecondary,
               letterSpacing: 0.4,
-              textShadow: "0 2px 12px rgba(0, 0, 0, 0.8)",
+              textShadow: "0 2px 12px rgba(0, 0, 0, 0.85)",
             }}
           >
             {caption}

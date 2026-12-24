@@ -1,0 +1,142 @@
+{
+  "videoId": "auto-02",
+  "language": "en",
+  "status": "approved",
+  "voice": "en-US-ChristopherNeural",
+  "rate": "+5%",
+  "showSafeZone": false,
+  "bgmVolumeDb": -18,
+  "enableSfx": true,
+  "segments": [
+    {
+      "id": "hook",
+      "narration": "Turbo or supercharger? Same goal, yet one beats the other.",
+      "visualType": "title_card",
+      "bgMediaQuery": "sports car night",
+      "bgOpacity": 0.4,
+      "props": {
+        "kicker": "Forced Induction",
+        "title": "Turbo vs Supercharger",
+        "subtitle": "Why one beats the other"
+      },
+      "pauseAfterMs": 200
+    },
+    {
+      "id": "exhaust-energy",
+      "narration": "A turbo recycles wasted exhaust gas straight from your hot tailpipe.",
+      "visualType": "media_frame",
+      "props": {
+        "mediaQuery": "car exhaust",
+        "tag": "Exhaust Driven",
+        "headline": "Free Energy From Waste Heat"
+      },
+      "pauseAfterMs": 200
+    },
+    {
+      "id": "turbo-rpm",
+      "narration": "That exhaust flow spins a tiny turbine past two hundred thousand RPM.",
+      "visualType": "rev_gauge",
+      "bgMediaQuery": "car engine",
+      "bgOpacity": 0.35,
+      "props": {
+        "value": 200000,
+        "max": 240000,
+        "min": 0,
+        "unit": "RPM",
+        "label": "Turbine Speed",
+        "subtext": "Boosted by exhaust gas flow",
+        "redlineStart": 190000,
+        "decimals": 0
+      },
+      "pauseAfterMs": 200
+    },
+    {
+      "id": "spool-tradeoff",
+      "narration": "The trade-off is lag. Exhaust pressure takes a beat building.",
+      "visualType": "media_frame",
+      "props": {
+        "mediaQuery": "speedometer car",
+        "tag": "Spool Time",
+        "headline": "The Split-Second Boost Lag"
+      },
+      "pauseAfterMs": 200
+    },
+    {
+      "id": "supercharger-belt",
+      "narration": "A supercharger runs off a crankshaft belt for instant, lag-free torque.",
+      "visualType": "bullet_list",
+      "bgMediaQuery": "muscle car",
+      "bgOpacity": 0.35,
+      "props": {
+        "heading": "Supercharger Edge",
+        "items": [
+          "Belt-driven off crankshaft",
+          "Zero lag, instant throttle",
+          "Small parasitic power draw"
+        ]
+      },
+      "pauseAfterMs": 200
+    },
+    {
+      "id": "spec-battle",
+      "narration": "Turbos rule efficiency and top-end power. Superchargers own instant throttle response.",
+      "visualType": "spec_compare",
+      "bgMediaQuery": "car mechanic",
+      "bgOpacity": 0.3,
+      "props": {
+        "heading": "Head-to-Head Telemetry",
+        "leftLabel": "TURBO",
+        "rightLabel": "SUPER",
+        "metrics": [
+          {
+            "label": "Fuel Efficiency",
+            "leftValue": 85,
+            "rightValue": 50,
+            "leftDisplay": "85",
+            "rightDisplay": "50"
+          },
+          {
+            "label": "Instant Response",
+            "leftValue": 60,
+            "rightValue": 95,
+            "leftDisplay": "60",
+            "rightDisplay": "95"
+          },
+          {
+            "label": "Top-End Power",
+            "leftValue": 92,
+            "rightValue": 78,
+            "leftDisplay": "92",
+            "rightDisplay": "78"
+          }
+        ],
+        "footnote": "Relative engineering index (0-100)"
+      },
+      "pauseAfterMs": 200
+    },
+    {
+      "id": "real-winner",
+      "narration": "Modern twin-scroll turbos slash lag while keeping huge efficiency and peak power.",
+      "visualType": "media_frame",
+      "props": {
+        "mediaQuery": "race track",
+        "tag": "Modern Verdict",
+        "headline": "Twin-Scroll Turbos Take Over"
+      },
+      "pauseAfterMs": 200
+    },
+    {
+      "id": "cta",
+      "narration": "Instant whine or top-end pull? Comment Team Turbo or Team Super.",
+      "visualType": "title_card",
+      "bgMediaQuery": "car drift",
+      "bgOpacity": 0.4,
+      "props": {
+        "kicker": "Pick Your Side",
+        "title": "Turbo or Super?",
+        "subtitle": "Drop your pick in the comments"
+      },
+      "pauseAfterMs": 450
+    }
+  ]
+}

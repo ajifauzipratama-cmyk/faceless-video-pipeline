@@ -17,6 +17,19 @@ export const captionSchema = z.object({
   pageBreakAfter: z.boolean().optional(),
 });
 
+export const resolvedMediaSchema = z
+  .object({
+    src: z.string().trim().min(1),
+    mediaType: z.enum(["video", "image"]).default("video"),
+    clipDurationSec: z.number().positive().nullable().optional(),
+    source: z.enum(["pixabay", "local", "url"]),
+    sourceId: z.union([z.number(), z.string()]).nullable().optional(),
+    author: z.string().nullable().optional(),
+    pageUrl: z.string().nullable().optional(),
+    query: z.string().nullable().optional(),
+  })
+  .strict();
+
 const timingFields = {
   audioPath: z.string().min(1),
   audioDurationMs: z.number().nonnegative(),
@@ -24,6 +37,8 @@ const timingFields = {
   durationInFrames: z.number().int().positive(),
   captionSource: z.enum(["WordBoundary", "fallback"]),
   captions: z.array(captionSchema),
+  resolvedMedia: resolvedMediaSchema.optional(),
+  resolvedBgMedia: resolvedMediaSchema.optional(),
 };
 
 export const timelineSegmentSchema = z.discriminatedUnion("visualType", [
@@ -52,6 +67,7 @@ export const timelineSchema = z.object({
   segments: z.array(timelineSegmentSchema).min(1),
 });
 
+export type ResolvedMedia = z.infer<typeof resolvedMediaSchema>;
 export type TimelineCaption = z.infer<typeof captionSchema>;
 export type TimelineSegment = z.infer<typeof timelineSegmentSchema>;
 export type Timeline = z.infer<typeof timelineSchema>;

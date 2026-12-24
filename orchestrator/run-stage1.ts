@@ -20,6 +20,12 @@ import { countWords, estimateManifestMs, estimateSegmentMs } from "../src/lib/es
 import { computeSegmentPlacements } from "../src/remotion/lib/transition-plan";
 import { manifestSchema } from "../src/schema/manifest";
 import { timelineSchema, type Timeline } from "../src/schema/timeline";
+import {
+  collectStockQueries,
+  resolveStockMediaForRun,
+  type StockMediaRunStats,
+  type StockQueryPlanItem,
+} from "../src/services/stockMedia";
 import { assertRenderGate, lintManifest, type LintIssue } from "./lib/manifest-lint";
 import {
   masterAudioMixAndLoudnorm,
@@ -71,6 +77,8 @@ type QaReport = {
     segmentCount: number;
     estimatedDurationSec: number;
   };
+  stockQueries?: StockQueryPlanItem[];
+  stockMedia?: StockMediaRunStats;
   timeline?: {
     totalDurationInFrames: number;
     effectiveTotalFrames: number;
@@ -219,7 +227,7 @@ function syncToPublicActiveRun(
   if (existsSync(runMediaDir) && statSync(runMediaDir).isDirectory()) {
     const publicMediaDir = path.join(publicActiveRunDir, "media");
     cpSync(runMediaDir, publicMediaDir, { recursive: true });
-    mediaFileCount = readdirSync(runMediaDir).length;
+    mediaFileCount = readdirSync(runMediaDir).filter((name) => !name.startsWith(".tmp_")).length;
   }
 
   return mediaFileCount;
@@ -232,7 +240,7 @@ function writeQaReport(outDir: string, report: QaReport): string {
   return reportPath;
 }
 
-function main(): number {
+async function main(): Promise<number> {
   let options: CliOptions | null;
   try {
     options = parseArgs(process.argv.slice(2));
@@ -254,11 +262,11 @@ function main(): number {
   const publicActiveRunDir = path.join(REPO_ROOT, "public", "active-run");
 
   console.log(
-    `=== Stage 1/2A Pipeline — videoId=${videoId}, mode=${mode}, dryRun=${dryRun}, safeZone=${safeZone} ===`,
+    `=== Stage 1/2C Pipeline — videoId=${videoId}, mode=${mode}, dryRun=${dryRun}, safeZone=${safeZone} ===`,
   );
 
   // Step (a): Validate manifest & Gate 1
-  console.log("\n[1/5] Validating manifest...");
+  console.log("\n[1/6] Validating manifest...");
   if (!existsSync(manifestPath)) {
     console.error(`✖ Manifest not found: ${manifestPath}`);
     return 2;
@@ -321,9 +329,24 @@ function main(): number {
   const effectiveSafeZone = safeZone ? true : manifest.showSafeZone;
 
   if (dryRun) {
+    const stockQueries = collectStockQueries(manifest);
     console.log(
-      `\n[DRY-RUN] Skipping edge-tts, public sync, and Remotion render (${manifest.segments.length} segments, ~${estimatedSec.toFixed(1)}s).`,
+      `\n[DRY-RUN] Skipping edge-tts, Pixabay API, public sync, and Remotion render (${manifest.segments.length} segments, ~${estimatedSec.toFixed(1)}s).`,
     );
+    if (stockQueries.length > 0) {
+      console.log(`[DRY-RUN] Stock media queries planned (${stockQueries.length}):`);
+      for (const item of stockQueries) {
+        const desc = item.query
+          ? `query="${item.query}"`
+          : item.directUrl
+            ? `url="${item.directUrl}"`
+            : `local="${item.localFile}"`;
+        console.log(`  - ${item.segmentId} (${item.role}): ${desc}`);
+      }
+    } else {
+      console.log("[DRY-RUN] No stock media queries defined in manifest.");
+    }
+
     const reportPath = writeQaReport(outDir, {
       videoId,
       mode,
@@ -342,13 +365,14 @@ function main(): number {
         segmentCount: manifest.segments.length,
         estimatedDurationSec: estimatedSec,
       },
+      stockQueries,
     });
     console.log(`✔ QA report saved: ${reportPath}`);
     return 0;
   }
 
   // Step (b): Generate TTS (cache-aware)
-  console.log("\n[2/5] Generating TTS & timeline...");
+  console.log("\n[2/6] Generating TTS & timeline...");
   const pythonBin = resolvePythonBin();
   runCommand(
     pythonBin,
@@ -356,11 +380,25 @@ function main(): number {
     "generate_tts.py",
   );
 
+  // Step (c): Fetch & cache optional stock media via adapter
+  console.log("\n[3/6] Resolving stock media (Pixabay adapter / cache / local)...");
+  const stockMediaStats = await resolveStockMediaForRun({
+    runDir,
+    timelinePath,
+    outDir,
+    repoRoot: REPO_ROOT,
+  });
+  console.log(
+    `✔ Stock media summary — requests=${stockMediaStats.totalRequests}, resolved=${stockMediaStats.resolvedCount} ` +
+      `(cache=${stockMediaStats.cachedCount}, api=${stockMediaStats.apiFetchedCount}, local=${stockMediaStats.localCount}, url=${stockMediaStats.urlCount}), ` +
+      `fallback=${stockMediaStats.fallbackCount}`,
+  );
+
   const timeline = timelineSchema.parse(JSON.parse(readFileSync(timelinePath, "utf-8")));
   const plan = computeSegmentPlacements(timeline.segments);
 
-  // Step (c): Sync runs/<id>/ -> public/active-run/
-  console.log("\n[3/5] Syncing artifacts to public/active-run/...");
+  // Step (d): Sync runs/<id>/ -> public/active-run/
+  console.log("\n[4/6] Syncing artifacts to public/active-run/...");
   const mediaFileCount = syncToPublicActiveRun(runDir, timelinePath, timeline, publicActiveRunDir);
   console.log(
     `✔ Synced ${timeline.segments.length} audio file(s), ${mediaFileCount} media file(s), and timeline.json to ${publicActiveRunDir}`,
@@ -378,7 +416,7 @@ function main(): number {
   const bundleDir = mkdtempSync(path.join(os.tmpdir(), "faceless-remotion-bundle-"));
 
   try {
-    console.log("\n[4/5] Bundling Remotion composition...");
+    console.log("\n[5/6] Bundling Remotion composition...");
     runCommand(
       remotion.cmd,
       [
@@ -415,6 +453,7 @@ function main(): number {
         segmentCount: manifest.segments.length,
         estimatedDurationSec: estimatedSec,
       },
+      stockMedia: stockMediaStats,
       timeline: {
         totalDurationInFrames: timeline.totalDurationInFrames,
         effectiveTotalFrames: plan.effectiveTotalFrames,
@@ -425,8 +464,7 @@ function main(): number {
     };
 
     if (mode === "still") {
-      // Step (d): Render midpoint stills aligned to TransitionSeries placements
-      console.log("\n[5/5] Rendering preview stills...");
+      console.log("\n[6/6] Rendering preview stills...");
       for (const name of readdirSync(outDir)) {
         if (/^preview_seg_\d+\.png$/.test(name)) {
           unlinkSync(path.join(outDir, name));
@@ -485,8 +523,7 @@ function main(): number {
       baseReport.stills = stills;
       baseReport.fileSizeMB = bytesToMB(totalBytes);
     } else {
-      // Step (e): Render H.264 yuv420p video + optional BGM/SFX mix + FFmpeg -14 LUFS loudnorm
-      console.log("\n[5/5] Rendering video & mastering audio (-14 LUFS)...");
+      console.log("\n[6/6] Rendering video & mastering audio (-14 LUFS)...");
       const rawPath = path.join(outDir, "raw_short.mp4");
       const masterPath = path.join(outDir, "master_short.mp4");
 
@@ -548,10 +585,11 @@ function main(): number {
       };
     }
 
-    // Step (f): Write QA report
     const reportPath = writeQaReport(outDir, baseReport);
     console.log("\n=== Pipeline Complete ===");
-    console.log(`  Duration   : ${baseReport.durationSec}s (${plan.effectiveTotalFrames}f, overlap=-${plan.totalTransitionOverlap}f)`);
+    console.log(
+      `  Duration   : ${baseReport.durationSec}s (${plan.effectiveTotalFrames}f, overlap=-${plan.totalTransitionOverlap}f)`,
+    );
     console.log(`  Resolution : ${baseReport.resolution}`);
     console.log(`  FPS        : ${baseReport.fps}`);
     console.log(`  Size       : ${baseReport.fileSizeMB} MB`);
@@ -563,9 +601,9 @@ function main(): number {
   }
 }
 
-try {
-  process.exit(main());
-} catch (err) {
-  console.error(`✖ ${err instanceof Error ? err.message : String(err)}`);
-  process.exit(1);
-}
+main()
+  .then((code) => process.exit(code))
+  .catch((err) => {
+    console.error(`✖ ${err instanceof Error ? err.message : String(err)}`);
+    process.exit(1);
+  });
