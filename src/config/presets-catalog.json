@@ -1,0 +1,93 @@
+{
+  "version": 1,
+  "description": "Catalog of tested 3D explainer presets available for preset-locked autonomous episode generation. Append new procedural presets or .glb entries here as they are built and QA-verified.",
+  "presets": [
+    {
+      "id": "engine_piston",
+      "type": "procedural",
+      "description": "Transparent glass-like single-cylinder 4-stroke engine with articulated piston, connecting rod, rotating crankshaft, intake/exhaust valves, combustion flash glow, intake air stream, and orange exhaust particles. Supports boosted mode (~1.5x faster cycle, larger combustion flash, denser bright-blue intake airflow).",
+      "supportedProps": {
+        "boosted": "boolean (default false) — switches between naturally aspirated and boosted combustion/airflow",
+        "cameraMove": "orbit_slow | zoom_in | pan_side",
+        "badgeTop": "short uppercase pill label at top of safe zone",
+        "badgeBottom": "short uppercase pill label above captions",
+        "calloutLabel": "optional short pointer annotation inside safe zone"
+      },
+      "suitableTopics": [
+        "naturally aspirated vs forced induction",
+        "how a four-stroke engine cycle works",
+        "compression ratio basics",
+        "why more oxygen makes more power",
+        "how fuel and air burn inside a cylinder",
+        "wasted heat energy in exhaust gases",
+        "why turbocharged engines hit higher cylinder pressure",
+        "intake vs exhaust valve timing basics"
+      ]
+    },
+    {
+      "id": "turbo_cutaway",
+      "type": "procedural",
+      "description": "Stylized twin-housing turbocharger (hot exhaust turbine on left, cold compressor on right, solid steel central shaft with bearing cartridge, spinning 9-blade impellers, and hot/cold airflow particles). Supports cutaway transparency, side/shaft camera focus with dimming, and deterministic spool-up acceleration curve.",
+      "supportedProps": {
+        "cutaway": "boolean (default false) — makes housings translucent to expose turbine, shaft, and compressor blades",
+        "focusSide": "both | hot | cold | shaft — focuses camera and highlights active section while dimming others",
+        "speedMode": "steady | spool_up — spool_up starts slow then ramps rapidly to visualize turbo lag",
+        "cameraMove": "orbit_slow | zoom_in | pan_side",
+        "badgeTop": "short uppercase pill label at top of safe zone",
+        "badgeBottom": "short uppercase pill label above captions",
+        "calloutLabel": "optional short pointer annotation (e.g. TURBINE WHEEL, SHARED SHAFT, COMPRESSOR, SPOOLING UP)"
+      },
+      "suitableTopics": [
+        "turbo lag and spool time",
+        "how a turbocharger recycles exhaust gas",
+        "wastegate and boost control basics",
+        "shared shaft 1:1 turbine-to-compressor link",
+        "twin-scroll vs single-scroll turbo basics",
+        "why turbos spin up to 200,000 RPM",
+        "downsizing with turbocharging for efficiency",
+        "hot side vs cold side airflow inside a turbo",
+        "anti-lag concept and why low-RPM boost drops"
+      ]
+    },
+    {
+      "id": "intercooler_flow",
+      "type": "procedural",
+      "description": "Stylized silver-aluminum intercooler core with 6 horizontal cooling tubes, vertical fin ribs, curved end tanks, warm inlet pipe, and cool outlet pipe. 18 air particles enter hot red-orange and spaced apart, smoothly cool through amber, and exit tightly packed bright blue to show increased air density.",
+      "supportedProps": {
+        "cameraMove": "orbit_slow | zoom_in | pan_side",
+        "badgeTop": "short uppercase pill label at top of safe zone",
+        "badgeBottom": "short uppercase pill label above captions",
+        "calloutLabel": "optional short pointer annotation inside safe zone"
+      },
+      "suitableTopics": [
+        "why compressing air makes it hot",
+        "heat soak and power loss on hot days",
+        "how an intercooler increases oxygen density",
+        "cold air density vs hot thin air",
+        "why intercoolers prevent engine knock",
+        "charge-air cooling in turbocharged cars",
+        "front-mount cooling airflow basics"
+      ]
+    },
+    {
+      "id": "gearbox_ratio",
+      "type": "procedural",
+      "description": "Two counter-rotating stylized spur gears with 1:3 tooth ratio (8-tooth orange pinion spinning 3x faster meshing cleanly with a 24-tooth blue driven gear spinning 1x slower) illustrating mechanical speed vs torque multiplication.",
+      "supportedProps": {
+        "cameraMove": "orbit_slow | zoom_in | pan_side",
+        "badgeTop": "short uppercase pill label at top of safe zone",
+        "badgeBottom": "short uppercase pill label above captions",
+        "calloutLabel": "optional short pointer annotation inside safe zone"
+      },
+      "suitableTopics": [
+        "gear ratio vs torque multiplication",
+        "why first gear accelerates hard while top gear cruises",
+        "RPM vs wheel speed trade-off",
+        "short gears vs tall gears for fuel economy",
+        "why small gears spin faster than large gears",
+        "mechanical advantage in automotive transmissions",
+        "speed reduction vs torque boost"
+      ]
+    }
+  ]
+}

@@ -9,7 +9,8 @@
     "validate": "tsx orchestrator/validate-manifest.ts",
     "tts": "python3 scripts/generate_tts.py",
     "test:py": "python3 -m unittest discover -s scripts -p \"test_*.py\"",
-    "stage1": "tsx orchestrator/run-stage1.ts"
+    "stage1": "tsx orchestrator/run-stage1.ts",
+    "ideate": "npx tsx orchestrator/auto-ideate.ts"
   },
   "engines": {
     "node": "^20.19.0 || ^22.13.0 || >=24"

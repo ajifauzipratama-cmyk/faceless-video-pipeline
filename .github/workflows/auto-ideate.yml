@@ -1,0 +1,80 @@
+name: Auto Ideate (Stage 4A)
+
+on:
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Optional forced automotive topic (leave empty for RSS/evergreen)"
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: "Preview generated manifest without committing or sending Telegram"
+        required: false
+        type: boolean
+        default: false
+  # Uncomment after testing workflow_dispatch manually:
+  # schedule:
+  #   - cron: "0 1 * * *" # Every day at 01:00 UTC (08:00 WIB)
+
+permissions:
+  contents: write
+
+jobs:
+  ideate:
+    name: Generate Draft Manifest
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Run auto-ideate agent
+        env:
+          FORCED_TOPIC: ${{ inputs.topic }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ secrets.GEMINI_MODEL }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          ARGS=()
+          if [ -n "$FORCED_TOPIC" ]; then
+            ARGS+=(--topic "$FORCED_TOPIC")
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          npm run ideate -- "${ARGS[@]}"
+
+      - name: Commit and push new draft manifest
+        if: inputs.dry_run != true
+        run: |
+          if [ -z "$(git status --porcelain runs/)" ]; then
+            echo "No changes in runs/ — skipping commit."
+            exit 0
+          fi
+
+          NEW_VIDEO_ID="$(git status --porcelain runs/ | awk '/^\?\? runs\/[^/]+\/manifest\.json$/ { split($2, a, "/"); print a[2]; exit }')"
+          if [ -z "$NEW_VIDEO_ID" ]; then
+            NEW_VIDEO_ID="$(git status --porcelain runs/ | awk '/runs\/[^/]+\/manifest\.json$/ { split($2, a, "/"); print a[2]; exit }')"
+          fi
+          if [ -z "$NEW_VIDEO_ID" ]; then
+            NEW_VIDEO_ID="update"
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add runs/
+          git commit -m "chore(auto): add draft manifest ${NEW_VIDEO_ID}"
+          git push origin HEAD:main

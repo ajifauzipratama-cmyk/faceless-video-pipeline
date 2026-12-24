@@ -1,0 +1,41 @@
+[
+  {
+    "videoId": "auto-01",
+    "topic": "Turbocharger vs Supercharger — The Real Trade-Off",
+    "theme": "dark_telemetry",
+    "status": "approved",
+    "presetsUsed": [],
+    "createdAt": "2026-12-23T22:15:00Z"
+  },
+  {
+    "videoId": "auto-02",
+    "topic": "Turbocharger vs Supercharger — Why One Beats the Other",
+    "theme": "dark_telemetry",
+    "status": "approved",
+    "presetsUsed": [],
+    "createdAt": "2026-12-23T23:25:00Z"
+  },
+  {
+    "videoId": "auto-3d-01",
+    "topic": "How a Turbo Recycles Wasted Exhaust Heat",
+    "theme": "bright_explainer",
+    "status": "approved",
+    "presetsUsed": [
+      "turbo_cutaway",
+      "gearbox_ratio"
+    ],
+    "createdAt": "2026-12-24T07:55:00Z"
+  },
+  {
+    "videoId": "auto-3d-02",
+    "topic": "How a Turbocharger Actually Works",
+    "theme": "bright_explainer",
+    "status": "approved",
+    "presetsUsed": [
+      "engine_piston",
+      "turbo_cutaway",
+      "intercooler_flow"
+    ],
+    "createdAt": "2026-12-24T10:25:00Z"
+  }
+]
