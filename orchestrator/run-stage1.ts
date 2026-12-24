@@ -525,7 +525,8 @@ async function main(): Promise<number> {
     } else {
       console.log("\n[6/6] Rendering video & mastering audio (-14 LUFS)...");
       const rawPath = path.join(outDir, "raw_short.mp4");
-      const masterPath = path.join(outDir, "master_short.mp4");
+      const masterFileName = `${videoId}_short.mp4`;
+      const masterPath = path.join(outDir, masterFileName);
 
       runCommand(
         remotion.cmd,
@@ -565,7 +566,7 @@ async function main(): Promise<number> {
 
       unlinkSync(rawPath);
       console.log(
-        `  ✔ Mastered (${loudness.mode}, ffmpeg=${loudness.ffmpegSource}, bgm=${audioMix.bgmApplied}, sfx=${audioMix.sfxCount}); removed raw_short.mp4`,
+        `  ✔ Mastered ${masterFileName} (${loudness.mode}, ffmpeg=${loudness.ffmpegSource}, bgm=${audioMix.bgmApplied}, sfx=${audioMix.sfxCount}); removed raw_short.mp4`,
       );
 
       const fileSizeBytes = statSync(masterPath).size;
@@ -576,7 +577,7 @@ async function main(): Promise<number> {
       baseReport.fps = probe.fps ?? baseReport.fps;
       baseReport.fileSizeMB = bytesToMB(fileSizeBytes);
       baseReport.video = {
-        file: "master_short.mp4",
+        file: masterFileName,
         fileSizeBytes,
         fileSizeMB: bytesToMB(fileSizeBytes),
         probe,

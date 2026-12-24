@@ -46,7 +46,7 @@ Render 3–4 gambar preview PNG di tengah tiap segmen dengan overlay safe zone:
 npx tsx orchestrator/run-stage1.ts --video-id sample-01 --mode still --safe-zone
 ```
 
-Render video final `runs/sample-01/out/master_short.mp4` (H.264 `yuv420p` + normalisasi audio `-14 LUFS`):
+Render video final `runs/sample-01/out/sample-01_short.mp4` (H.264 `yuv420p` + normalisasi audio `-14 LUFS`):
 
 ```bash
 npx tsx orchestrator/run-stage1.ts --video-id sample-01 --mode video
@@ -75,7 +75,7 @@ PATH="$PWD/.venv/bin:$PATH" npm run test:py
    - `show_safe_zone`: centang untuk menampilkan overlay garis safe zone `9:16` saat preview.
 5. Setelah job selesai (batas waktu 15 menit), buka halaman run lalu download artifact **`short-<video_id>-<render_mode>`** (tersimpan 7 hari):
    - Mode `still`: `preview_seg_01.png` … `preview_seg_04.png` + `qa_report.json`.
-   - Mode `video`: `master_short.mp4` + `qa_report.json`.
+   - Mode `video`: `<video_id>_short.mp4` + `qa_report.json`.
 
 ## Menambah Video Baru di `runs/`
 
