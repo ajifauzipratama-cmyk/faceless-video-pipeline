@@ -30,19 +30,19 @@ const SpurGear: React.FC<SpurGearProps> = ({
       {/* Main gear body */}
       <mesh rotation={[Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[rootRadius, rootRadius, GEAR_THICKNESS, Math.max(24, teeth * 2)]} />
-        <meshStandardMaterial color={bodyColor} roughness={0.38} metalness={0.28} />
+        <meshStandardMaterial color={bodyColor} roughness={0.32} metalness={0.18} />
       </mesh>
 
       {/* Recessed center ring */}
       <mesh position={[0, 0, 0]} rotation={[Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[rootRadius * 0.62, rootRadius * 0.62, GEAR_THICKNESS + 0.04, 24]} />
-        <meshStandardMaterial color={hubColor} roughness={0.42} metalness={0.35} />
+        <meshStandardMaterial color={hubColor} roughness={0.34} metalness={0.22} />
       </mesh>
 
       {/* Axle pin */}
       <mesh rotation={[Math.PI / 2, 0, 0]}>
         <cylinderGeometry args={[0.13, 0.13, GEAR_THICKNESS + 0.16, 18]} />
-        <meshStandardMaterial color="#334155" roughness={0.3} metalness={0.65} />
+        <meshStandardMaterial color="#475569" roughness={0.3} metalness={0.55} />
       </mesh>
 
       {/* Radial teeth */}
@@ -50,7 +50,7 @@ const SpurGear: React.FC<SpurGearProps> = ({
         <group key={`tooth-${idx}`} rotation={[0, 0, angle]}>
           <mesh position={[pitchRadius + toothDepth * 0.12, 0, 0]}>
             <boxGeometry args={[toothDepth, toothWidth, GEAR_THICKNESS * 0.94]} />
-            <meshStandardMaterial color={bodyColor} roughness={0.38} metalness={0.28} />
+            <meshStandardMaterial color={bodyColor} roughness={0.32} metalness={0.18} />
           </mesh>
         </group>
       ))}
@@ -65,25 +65,25 @@ export const GearboxRatio3D: React.FC = () => {
   const baseAngle = (frame / fps) * Math.PI * 0.75;
 
   return (
-    <group position={[0.1, 0.12, 0]} scale={0.76} rotation={[0.16, -0.2, 0]}>
+    <group position={[-0.08, 0.12, 0]} scale={0.74} rotation={[0.16, -0.2, 0]}>
       {/* Small gear: 8 teeth, 3x speed */}
       <SpurGear
-        position={[-0.94, 0, 0]}
+        position={[-1.0, 0, 0]}
         rotationZ={baseAngle * 3}
         teeth={8}
         pitchRadius={0.38}
         bodyColor="#F97316"
-        hubColor="#EA580C"
+        hubColor="#FDBA74"
       />
 
       {/* Large gear: 24 teeth, 1x speed (counter-rotating, half-tooth phase offset) */}
       <SpurGear
-        position={[0.6, 0, 0]}
+        position={[0.64, 0, 0]}
         rotationZ={-baseAngle + Math.PI / 24}
         teeth={24}
         pitchRadius={1.14}
         bodyColor="#2563EB"
-        hubColor="#1D4ED8"
+        hubColor="#60A5FA"
       />
     </group>
   );

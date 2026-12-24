@@ -34,7 +34,7 @@ jobs:
   render:
     name: Stage 1 (${{ inputs.video_id }} · ${{ inputs.render_mode }})
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
 
     steps:
       - name: Checkout repository

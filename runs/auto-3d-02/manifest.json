@@ -1,0 +1,136 @@
+{
+  "videoId": "auto-3d-02",
+  "language": "en",
+  "status": "approved",
+  "voice": "en-US-AndrewNeural",
+  "rate": "+4%",
+  "theme": "bright_explainer",
+  "showSafeZone": false,
+  "bgmVolumeDb": -18,
+  "enableSfx": true,
+  "segments": [
+    {
+      "id": "hook",
+      "narration": "A huge chunk of your car's fuel energy literally disappears out the exhaust.",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "boosted": false,
+        "cameraMove": "orbit_slow",
+        "badgeTop": "WASTED ENERGY",
+        "badgeBottom": "HOT EXHAUST GAS"
+      },
+      "pauseAfterMs": 180
+    },
+    {
+      "id": "turbo-intro",
+      "narration": "A turbocharger is a tiny twin-fan device built to steal that energy back.",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "cutaway": false,
+        "focusSide": "both",
+        "cameraMove": "zoom_in",
+        "badgeTop": "THE TURBOCHARGER",
+        "badgeBottom": "FREE POWER"
+      },
+      "pauseAfterMs": 180
+    },
+    {
+      "id": "hot-side",
+      "narration": "First, rushing hot exhaust gases slam into the turbine wheel, spinning it insanely fast.",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "cutaway": true,
+        "focusSide": "hot",
+        "calloutLabel": "TURBINE WHEEL",
+        "badgeTop": "1. HOT SIDE",
+        "badgeBottom": "UP TO 200,000 RPM"
+      },
+      "pauseAfterMs": 180
+    },
+    {
+      "id": "shaft-link",
+      "narration": "A solid steel shaft locks it directly to a matching wheel on the other side.",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "cutaway": true,
+        "focusSide": "shaft",
+        "calloutLabel": "SHARED SHAFT",
+        "badgeTop": "2. SAME SHAFT",
+        "badgeBottom": "1 : 1 SPEED"
+      },
+      "pauseAfterMs": 180
+    },
+    {
+      "id": "cold-side",
+      "narration": "So both wheels spin together, sucking in fresh outside air and squeezing it tight.",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "cutaway": true,
+        "focusSide": "cold",
+        "calloutLabel": "COMPRESSOR",
+        "badgeTop": "3. COMPRESSION",
+        "badgeBottom": "HIGHER PRESSURE"
+      },
+      "pauseAfterMs": 180
+    },
+    {
+      "id": "intercooler",
+      "narration": "The catch? Squeezing air makes it scorching hot. An intercooler chills it into dense oxygen.",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "intercooler_flow",
+        "cameraMove": "pan_side",
+        "badgeTop": "4. INTERCOOLER",
+        "badgeBottom": "HOT TO DENSE AIR"
+      },
+      "pauseAfterMs": 180
+    },
+    {
+      "id": "power-stroke",
+      "narration": "Pack more oxygen into the cylinder, burn more fuel, and your engine creates bigger explosions.",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "boosted": true,
+        "cameraMove": "zoom_in",
+        "badgeTop": "5. MORE BOOST",
+        "badgeBottom": "BIGGER POWER"
+      },
+      "pauseAfterMs": 180
+    },
+    {
+      "id": "turbo-lag",
+      "narration": "The only downside is turbo lag. At low speed, exhaust needs a second to spool.",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "cutaway": true,
+        "focusSide": "both",
+        "speedMode": "spool_up",
+        "calloutLabel": "SPOOLING UP",
+        "badgeTop": "THE TRADE-OFF",
+        "badgeBottom": "TURBO LAG"
+      },
+      "pauseAfterMs": 180
+    },
+    {
+      "id": "cta",
+      "narration": "Worth the tiny wait, or do you prefer instant naturally aspirated power?",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "cutaway": false,
+        "focusSide": "both",
+        "cameraMove": "orbit_slow",
+        "badgeTop": "YOUR PICK",
+        "badgeBottom": "TURBO VS NA"
+      },
+      "pauseAfterMs": 220
+    }
+  ]
+}

@@ -105,9 +105,23 @@ export const mediaFramePropsSchema = z
   })
   .strict();
 
+export const scene3dPresetSchema = z.enum([
+  "turbo_cutaway",
+  "gearbox_ratio",
+  "engine_piston",
+  "intercooler_flow",
+  "glb_model",
+]);
+export const scene3dFocusSideSchema = z.enum(["both", "hot", "cold", "shaft"]);
+export const scene3dSpeedModeSchema = z.enum(["steady", "spool_up"]);
+
+export type Scene3DPreset = z.infer<typeof scene3dPresetSchema>;
+export type Scene3DFocusSide = z.infer<typeof scene3dFocusSideSchema>;
+export type Scene3DSpeedMode = z.infer<typeof scene3dSpeedModeSchema>;
+
 export const scene3dPropsSchema = z
   .object({
-    preset: z.enum(["turbo_cutaway", "gearbox_ratio", "glb_model"]),
+    preset: scene3dPresetSchema,
     modelFile: z
       .string()
       .trim()
@@ -118,6 +132,10 @@ export const scene3dPropsSchema = z
     badgeBottom: z.string().trim().min(1).optional(),
     cutaway: z.boolean().default(false),
     cameraMove: z.enum(["orbit_slow", "zoom_in", "pan_side"]).default("orbit_slow"),
+    focusSide: scene3dFocusSideSchema.default("both"),
+    speedMode: scene3dSpeedModeSchema.default("steady"),
+    calloutLabel: z.string().trim().min(1).optional(),
+    boosted: z.boolean().default(false),
   })
   .strict();
 

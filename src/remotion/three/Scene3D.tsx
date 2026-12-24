@@ -9,29 +9,47 @@ import {
   useVideoConfig,
 } from "remotion";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
+import type {
+  Scene3DFocusSide,
+  Scene3DPreset,
+  Scene3DSpeedMode,
+} from "../../schema/manifest";
 import { toActiveRunMediaPath } from "../lib/media-path";
 import { FONTS, LAYOUT, RADIUS, SAFE_ZONE } from "../tokens";
+import { EnginePiston3D } from "./EnginePiston3D";
 import { ExplainerStage3D } from "./ExplainerStage3D";
 import { GearboxRatio3D } from "./GearboxRatio3D";
+import { IntercoolerFlow3D } from "./IntercoolerFlow3D";
 import { TurboCutaway3D } from "./TurboCutaway3D";
 
 export type Scene3DProps = {
-  preset: "turbo_cutaway" | "gearbox_ratio" | "glb_model";
+  preset: Scene3DPreset;
   modelFile?: string;
   badgeTop?: string;
   badgeBottom?: string;
   cutaway?: boolean;
   cameraMove?: "orbit_slow" | "zoom_in" | "pan_side";
+  focusSide?: Scene3DFocusSide;
+  speedMode?: Scene3DSpeedMode;
+  calloutLabel?: string;
+  boosted?: boolean;
   segmentDurationInFrames: number;
   modelAvailable?: boolean;
 };
 
 type CameraRigProps = {
+  preset: Scene3DPreset;
+  focusSide: Scene3DFocusSide;
   cameraMove: "orbit_slow" | "zoom_in" | "pan_side";
   segmentDurationInFrames: number;
 };
 
-const CameraRig: React.FC<CameraRigProps> = ({ cameraMove, segmentDurationInFrames }) => {
+const CameraRig: React.FC<CameraRigProps> = ({
+  preset,
+  focusSide,
+  cameraMove,
+  segmentDurationInFrames,
+}) => {
   const frame = useCurrentFrame();
   const { camera } = useThree();
 
@@ -80,10 +98,31 @@ const CameraRig: React.FC<CameraRigProps> = ({ cameraMove, segmentDurationInFram
       }
     }
 
+    let lookX = 0;
+    let lookY = 0.15;
+    if (preset === "turbo_cutaway" && focusSide !== "both") {
+      if (focusSide === "hot") {
+        lookX = -0.5;
+        lookY = 0.25;
+        x = x * 0.45 - 0.75;
+        z *= 0.85;
+      } else if (focusSide === "cold") {
+        lookX = 0.5;
+        lookY = 0.25;
+        x = x * 0.45 + 0.75;
+        z *= 0.85;
+      } else if (focusSide === "shaft") {
+        lookX = 0;
+        lookY = 0.25;
+        x *= 0.4;
+        z *= 0.86;
+      }
+    }
+
     camera.position.set(x, y, z);
-    camera.lookAt(0, 0.15, 0);
+    camera.lookAt(lookX, lookY, 0);
     camera.updateMatrixWorld();
-  }, [camera, cameraMove, frame, maxFrame]);
+  }, [camera, cameraMove, focusSide, frame, maxFrame, preset]);
 
   return null;
 };
@@ -168,6 +207,134 @@ const PillBadge: React.FC<PillBadgeProps> = ({ text, dotColor, delay, style }) =
   );
 };
 
+type CalloutAnnotationProps = {
+  label: string;
+  focusSide: Scene3DFocusSide;
+  accentColor: string;
+};
+
+const CalloutAnnotation: React.FC<CalloutAnnotationProps> = ({
+  label,
+  focusSide,
+  accentColor,
+}) => {
+  const frame = useCurrentFrame();
+  const { fps } = useVideoConfig();
+
+  const pop = spring({
+    frame: Math.max(0, frame - 8),
+    fps,
+    config: { damping: 16, stiffness: 210 },
+  });
+
+  const justifyContent =
+    focusSide === "hot"
+      ? "flex-start"
+      : focusSide === "cold"
+        ? "flex-end"
+        : "center";
+
+  const pointerAlign =
+    focusSide === "hot"
+      ? { alignSelf: "flex-start" as const, marginLeft: 44 }
+      : focusSide === "cold"
+        ? { alignSelf: "flex-end" as const, marginRight: 44 }
+        : { alignSelf: "center" as const };
+
+  return (
+    <div
+      style={{
+        position: "absolute",
+        top: SAFE_ZONE.top + 132,
+        left: SAFE_ZONE.left + 32,
+        right: SAFE_ZONE.right + 32,
+        display: "flex",
+        justifyContent,
+        pointerEvents: "none",
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          flexDirection: "column",
+          alignItems: "center",
+          opacity: pop,
+          transform: `scale(${interpolate(pop, [0, 1], [0.9, 1], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          })}) translateY(${interpolate(pop, [0, 1], [10, 0], {
+            extrapolateLeft: "clamp",
+            extrapolateRight: "clamp",
+          })}px)`,
+        }}
+      >
+        <div
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 10,
+            backgroundColor: "rgba(255, 255, 255, 0.92)",
+            border: `1.5px solid ${accentColor}`,
+            borderRadius: RADIUS.pill,
+            padding: "9px 22px",
+            boxShadow: "0 8px 22px rgba(15, 23, 42, 0.1)",
+          }}
+        >
+          <span
+            style={{
+              width: 9,
+              height: 9,
+              borderRadius: RADIUS.pill,
+              backgroundColor: accentColor,
+              display: "inline-block",
+            }}
+          />
+          <span
+            style={{
+              fontFamily: FONTS.mono,
+              fontSize: 22,
+              fontWeight: 700,
+              letterSpacing: 2,
+              color: "#0F172A",
+              textTransform: "uppercase",
+            }}
+          >
+            {label}
+          </span>
+        </div>
+
+        {/* Thin pointer line + target dot toward 3D subject */}
+        <div
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            ...pointerAlign,
+          }}
+        >
+          <div
+            style={{
+              width: 2,
+              height: 120,
+              backgroundImage: `linear-gradient(180deg, ${accentColor} 0%, rgba(15, 23, 42, 0.25) 100%)`,
+            }}
+          />
+          <div
+            style={{
+              width: 12,
+              height: 12,
+              borderRadius: RADIUS.pill,
+              backgroundColor: accentColor,
+              border: "2px solid #FFFFFF",
+              boxShadow: "0 2px 6px rgba(15, 23, 42, 0.25)",
+            }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+};
+
 export const Scene3D: React.FC<Scene3DProps> = ({
   preset,
   modelFile,
@@ -175,26 +342,63 @@ export const Scene3D: React.FC<Scene3DProps> = ({
   badgeBottom,
   cutaway = false,
   cameraMove = "orbit_slow",
+  focusSide = "both",
+  speedMode = "steady",
+  calloutLabel,
+  boosted = false,
   segmentDurationInFrames,
   modelAvailable = false,
 }) => {
   let sceneNode: React.ReactNode;
   if (preset === "gearbox_ratio") {
     sceneNode = <GearboxRatio3D />;
+  } else if (preset === "engine_piston") {
+    sceneNode = <EnginePiston3D boosted={boosted} />;
+  } else if (preset === "intercooler_flow") {
+    sceneNode = <IntercoolerFlow3D />;
   } else if (preset === "glb_model" && modelFile && modelAvailable) {
     sceneNode = (
-      <Suspense fallback={<TurboCutaway3D cutaway={cutaway} />}>
+      <Suspense
+        fallback={
+          <TurboCutaway3D
+            cutaway={cutaway}
+            focusSide={focusSide}
+            speedMode={speedMode}
+            segmentDurationInFrames={segmentDurationInFrames}
+          />
+        }
+      >
         <GlbModel src={staticFile(toActiveRunMediaPath(modelFile))} />
       </Suspense>
     );
   } else {
-    sceneNode = <TurboCutaway3D cutaway={cutaway} />;
+    sceneNode = (
+      <TurboCutaway3D
+        cutaway={cutaway}
+        focusSide={focusSide}
+        speedMode={speedMode}
+        segmentDurationInFrames={segmentDurationInFrames}
+      />
+    );
   }
+
+  const accentColor =
+    preset === "intercooler_flow" ||
+    focusSide === "cold" ||
+    (preset === "engine_piston" && boosted)
+      ? "#0EA5E9"
+      : preset === "gearbox_ratio"
+        ? "#2563EB"
+        : focusSide === "shaft"
+          ? "#F59E0B"
+          : "#FF4D2E";
 
   return (
     <AbsoluteFill>
       <ExplainerStage3D>
         <CameraRig
+          preset={preset}
+          focusSide={focusSide}
           cameraMove={cameraMove}
           segmentDurationInFrames={segmentDurationInFrames}
         />
@@ -204,9 +408,17 @@ export const Scene3D: React.FC<Scene3DProps> = ({
       {badgeTop ? (
         <PillBadge
           text={badgeTop}
-          dotColor={preset === "gearbox_ratio" ? "#2563EB" : "#FF4D2E"}
+          dotColor={accentColor}
           delay={0}
           style={{ top: SAFE_ZONE.top + 28 }}
+        />
+      ) : null}
+
+      {calloutLabel ? (
+        <CalloutAnnotation
+          label={calloutLabel}
+          focusSide={focusSide}
+          accentColor={accentColor}
         />
       ) : null}
 
