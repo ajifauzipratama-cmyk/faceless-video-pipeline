@@ -72,5 +72,16 @@
       "turbo_cutaway"
     ],
     "createdAt": "2026-12-24T17:27:07.882Z"
+  },
+  {
+    "videoId": "auto-3d-20261224-why-turbo-lag",
+    "topic": "Why Low-RPM Turbo Lag Happens (and How Small Impellers Solve It)",
+    "theme": "bright_explainer",
+    "status": "approved",
+    "presetsUsed": [
+      "turbo_cutaway",
+      "engine_piston"
+    ],
+    "createdAt": "2026-12-24T18:07:14.514Z"
   }
 ]

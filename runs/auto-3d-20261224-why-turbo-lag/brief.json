@@ -1,0 +1,16 @@
+{
+  "videoId": "auto-3d-20261224-why-turbo-lag",
+  "topic": "Why Low-RPM Turbo Lag Happens (and How Small Impellers Solve It)",
+  "angle": "Discover how exhaust energy builds turbine speed to overcome turbo lag and force dense air into your cylinders.",
+  "targetPresets": [
+    "turbo_cutaway",
+    "engine_piston"
+  ],
+  "keyFacts": [
+    "The twin-housing turbocharger uses a shared 1:1 solid steel shaft connecting the hot exhaust turbine and cold compressor.",
+    "During low RPM spool-up, exhaust gas entering the red-orange hot turbine housing builds pressure slowly via a cubic ramp delay.",
+    "Once spooled, the bright cyan compressor wheel forces dense intake air straight into the transparent cylinder to boost mechanical power."
+  ],
+  "hookIdea": "Why does your turbocharged car hesitate before suddenly exploding with power?",
+  "ctaQuestion": "Would you rather drive instant-torque naturally aspirated or wait for turbo boost?"
+}

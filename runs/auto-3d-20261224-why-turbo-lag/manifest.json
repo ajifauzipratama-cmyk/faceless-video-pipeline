@@ -1,0 +1,183 @@
+{
+  "videoId": "auto-3d-20261224-why-turbo-lag",
+  "language": "en",
+  "status": "approved",
+  "voice": "en-US-AndrewNeural",
+  "rate": "+4%",
+  "theme": "bright_explainer",
+  "showSafeZone": false,
+  "bgmMood": "tech",
+  "bgmVolumeDb": -18,
+  "enableSfx": true,
+  "segments": [
+    {
+      "id": "hook",
+      "narration": "Why does your turbocharged car hesitate before suddenly exploding with power?",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "sfxQuery": "turbo whistle",
+      "imageQuery": "turbocharger car engine bay",
+      "cardPills": [
+        {
+          "label": "TURBO LAG",
+          "tone": "hot"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "EXHAUST PRESSURE",
+        "badgeBottom": "SPOOL UP DELAY",
+        "cutaway": true,
+        "cameraMove": "zoom_in",
+        "focusSide": "hot",
+        "speedMode": "spool_up",
+        "calloutLabel": "TURBINE WHEEL",
+        "boosted": false
+      }
+    },
+    {
+      "id": "shaft-link",
+      "narration": "A solid steel shaft rigidly locks the hot turbine and cold compressor together.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "sfxQuery": "metal click",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "SHARED SHAFT",
+        "badgeBottom": "ONE TO ONE LINK",
+        "cutaway": true,
+        "cameraMove": "pan_side",
+        "focusSide": "shaft",
+        "speedMode": "steady",
+        "calloutLabel": "BEARING CARTRIDGE",
+        "boosted": false
+      }
+    },
+    {
+      "id": "exhaust-spool",
+      "narration": "At low rpm, exhaust gas entering the hot turbine housing builds pressure slowly via a cubic ramp delay.",
+      "pauseAfterMs": 190,
+      "bgOpacity": 0.35,
+      "sfxQuery": "air hiss",
+      "imageQuery": "hot exhaust turbine",
+      "cardPills": [
+        {
+          "label": "LOW RPM",
+          "tone": "neutral"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "CUBIC RAMP DELAY",
+        "badgeBottom": "EXHAUST GAS",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "hot",
+        "speedMode": "spool_up",
+        "calloutLabel": "TURBINE INLET",
+        "boosted": false
+      }
+    },
+    {
+      "id": "compressor-action",
+      "narration": "Once spooled up, the bright cyan compressor wheel forces dense intake air straight into the transparent cylinder.",
+      "pauseAfterMs": 210,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "CHARGE AIR",
+        "badgeBottom": "COMPRESSOR WHEEL",
+        "cutaway": true,
+        "cameraMove": "zoom_in",
+        "focusSide": "cold",
+        "speedMode": "steady",
+        "calloutLabel": "COLD HOUSING",
+        "boosted": false
+      }
+    },
+    {
+      "id": "engine-intake",
+      "narration": "High pressure air flows through the intake runner, filling the transparent cylinder with oxygen for combustion.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "sfxQuery": "car engine",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "INTAKE STROKE",
+        "badgeBottom": "CYLINDER FILL",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "INTAKE VALVE",
+        "boosted": false
+      }
+    },
+    {
+      "id": "engine-boost",
+      "narration": "When boost arrives, cycle speed accelerates and a massive combustion flash bursts near top dead center.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "imageQuery": "car piston cylinder",
+      "cardPills": [
+        {
+          "label": "BOOST ACTIVE",
+          "tone": "cool"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "POWER STROKE",
+        "badgeBottom": "HIGH PRESSURE",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "COMBUSTION FLASH",
+        "boosted": true
+      }
+    },
+    {
+      "id": "exhaust-sweep",
+      "narration": "Hot exhaust gas particles push out through the orange exhaust valve to spin the turbine all over again.",
+      "pauseAfterMs": 220,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "EXHAUST STROKE",
+        "badgeBottom": "WASTED HEAT ENERGY",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "EXHAUST PIPE",
+        "boosted": true
+      }
+    },
+    {
+      "id": "cta",
+      "narration": "Would you rather drive instant torque naturally aspirated or wait for turbo boost?",
+      "pauseAfterMs": 250,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "FINAL THOUGHT",
+        "badgeBottom": "DEBATE IN COMMENTS",
+        "cutaway": true,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "TURBOCHARGER",
+        "boosted": false
+      }
+    }
+  ]
+}

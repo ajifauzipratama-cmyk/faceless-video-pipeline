@@ -1,0 +1,12 @@
+{
+  "approved": true,
+  "score": 9.5,
+  "issues": [
+    {
+      "segmentId": "cta",
+      "severity": "minor",
+      "problem": "focusSide 'both' is not a valid enum value for turbo_cutaway preset ('both' is valid for engine_piston, but turbo_cutaway requires 'both | hot | cold | shaft').",
+      "fix": "Change focusSide in the CTA segment from 'both' to 'hot' or 'cold'."
+    }
+  ]
+}
