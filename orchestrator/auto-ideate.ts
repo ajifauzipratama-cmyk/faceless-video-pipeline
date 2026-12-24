@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
@@ -8,6 +8,7 @@ import { CLICHE_PHRASES, lintManifest } from "./lib/manifest-lint";
 
 type CliOptions = {
   dryRun: boolean;
+  autoApprove: boolean;
   topic?: string;
   count: number;
 };
@@ -107,10 +108,11 @@ type TopicSelection = z.infer<typeof topicSelectionSchema>;
 function printUsage(): void {
   console.log(
     [
-      "Usage: npm run ideate -- [--dry-run] [--topic \"<topic>\"] [--count <N>]",
+      "Usage: npm run ideate -- [--dry-run] [--auto-approve] [--topic \"<topic>\"] [--count <N>]",
       "",
       "Options:",
       "  --dry-run        Validate & preview output without writing files or sending Telegram",
+      "  --auto-approve   Save manifest & history directly as \"approved\" for autopilot render",
       "  --topic <text>   Force a specific automotive topic instead of RSS/evergreen selection",
       "  --count <N>      Number of draft episodes to generate (default: 1)",
       "  -h, --help       Show this help message",
@@ -118,8 +120,9 @@ function printUsage(): void {
       "Environment variables:",
       "  GEMINI_API_KEY      (required) Gemini API key sent via x-goog-api-key header",
       "  GEMINI_MODEL        (optional) Default: gemini-3.5-flash-lite",
-      "  TELEGRAM_BOT_TOKEN  (optional) Bot token for draft summary notification",
-      "  TELEGRAM_CHAT_ID    (optional) Chat ID for draft summary notification",
+      "  AUTO_APPROVE        (optional) Set true/1/yes to enable --auto-approve",
+      "  TELEGRAM_BOT_TOKEN  (optional) Bot token for draft/autopilot summary notification",
+      "  TELEGRAM_CHAT_ID    (optional) Chat ID for draft/autopilot summary notification",
     ].join("\n"),
   );
 }
@@ -143,8 +146,17 @@ function parsePositiveInt(raw: string, flagName: string): number {
   return num;
 }
 
+function isTruthyEnv(raw: string | undefined): boolean {
+  if (!raw) {
+    return false;
+  }
+  const lowered = raw.trim().toLowerCase();
+  return lowered === "true" || lowered === "1" || lowered === "yes";
+}
+
 function parseArgs(argv: string[]): CliOptions | null {
   let dryRun = false;
+  let autoApprove = isTruthyEnv(process.env.AUTO_APPROVE);
   let topic: string | undefined;
   let count = 1;
 
@@ -158,6 +170,10 @@ function parseArgs(argv: string[]): CliOptions | null {
       dryRun = true;
     } else if (arg.startsWith("--dry-run=")) {
       dryRun = parseBool(arg.slice("--dry-run=".length), "--dry-run");
+    } else if (arg === "--auto-approve") {
+      autoApprove = true;
+    } else if (arg.startsWith("--auto-approve=")) {
+      autoApprove = parseBool(arg.slice("--auto-approve=".length), "--auto-approve");
     } else if (arg === "--topic") {
       const value = argv[++i];
       if (!value || !value.trim()) {
@@ -183,7 +199,16 @@ function parseArgs(argv: string[]): CliOptions | null {
     }
   }
 
-  return { dryRun, topic, count };
+  return { dryRun, autoApprove, topic, count };
+}
+
+function writeGithubOutputs(entries: Record<string, string>): void {
+  const outputPath = process.env.GITHUB_OUTPUT?.trim();
+  if (!outputPath) {
+    return;
+  }
+  const lines = Object.entries(entries).map(([k, v]) => `${k}=${v}`);
+  appendFileSync(outputPath, `${lines.join("\n")}\n`, "utf-8");
 }
 
 function readJsonFile<T>(filePath: string): T {
@@ -633,7 +658,11 @@ function escapeTelegramHtml(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-function formatTelegramMessage(manifest: Manifest, selection: TopicSelection): string {
+function formatTelegramMessage(
+  manifest: Manifest,
+  selection: TopicSelection,
+  autoApproved: boolean,
+): string {
   const hook = manifest.segments[0]?.narration ?? "";
   const segLines = manifest.segments.map((seg, i) => {
     const preset = seg.visualType === "scene_3d" ? seg.props.preset : seg.visualType;
@@ -641,8 +670,21 @@ function formatTelegramMessage(manifest: Manifest, selection: TopicSelection): s
     return `${i + 1}. <code>${escapeTelegramHtml(seg.id)}</code> [${escapeTelegramHtml(preset)}]${escapeTelegramHtml(badge)}`;
   });
 
+  const footer = autoApproved
+    ? [
+        `<b>Autopilot Status:</b>`,
+        `Auto-approved and queued for <b>Render Short</b>. You will receive the video once rendering finishes.`,
+      ]
+    : [
+        `<b>Approve &amp; Render:</b>`,
+        `1. Edit <code>runs/${escapeTelegramHtml(manifest.videoId)}/manifest.json</code> → set <code>"status": "approved"</code>`,
+        `2. Run <b>Render Short</b> workflow in GitHub Actions (<code>video_id=${escapeTelegramHtml(manifest.videoId)}</code>, <code>render_mode=video</code>)`,
+      ];
+
   return [
-    `<b>🎬 New Draft Short Ready</b>`,
+    autoApproved
+      ? `<b>🤖 Autopilot Short Approved &amp; Rendering</b>`
+      : `<b>🎬 New Draft Short Ready</b>`,
     `<b>ID:</b> <code>${escapeTelegramHtml(manifest.videoId)}</code>`,
     `<b>Topic:</b> ${escapeTelegramHtml(selection.topic)}`,
     `<b>Hook:</b> "${escapeTelegramHtml(hook)}"`,
@@ -650,15 +692,14 @@ function formatTelegramMessage(manifest: Manifest, selection: TopicSelection): s
     `<b>Segments (${manifest.segments.length}):</b>`,
     ...segLines,
     "",
-    `<b>Approve &amp; Render:</b>`,
-    `1. Edit <code>runs/${escapeTelegramHtml(manifest.videoId)}/manifest.json</code> → set <code>"status": "approved"</code>`,
-    `2. Run <b>Render Short</b> workflow in GitHub Actions (<code>video_id=${escapeTelegramHtml(manifest.videoId)}</code>, <code>render_mode=video</code>)`,
+    ...footer,
   ].join("\n");
 }
 
 async function sendTelegramNotification(
   manifest: Manifest,
   selection: TopicSelection,
+  autoApproved: boolean,
 ): Promise<void> {
   const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
   const chatId = process.env.TELEGRAM_CHAT_ID?.trim();
@@ -674,7 +715,7 @@ async function sendTelegramNotification(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         chat_id: chatId,
-        text: formatTelegramMessage(manifest, selection),
+        text: formatTelegramMessage(manifest, selection, autoApproved),
         parse_mode: "HTML",
         disable_web_page_preview: true,
       }),
@@ -685,7 +726,11 @@ async function sendTelegramNotification(
       console.warn(`⚠ Telegram notification failed (HTTP ${response.status}) — continuing without failing job.`);
       return;
     }
-    console.log("✔ Telegram draft summary sent.");
+    console.log(
+      autoApproved
+        ? "✔ Telegram autopilot summary sent."
+        : "✔ Telegram draft summary sent.",
+    );
   } catch (err) {
     const rawMsg = err instanceof Error ? err.message : String(err);
     const safeMsg = rawMsg.replaceAll(botToken, "[REDACTED]");
@@ -734,9 +779,9 @@ async function generateOneEpisode(
   apiKey: string,
   model: string,
   episodeIndex: number,
-): Promise<boolean> {
+): Promise<{ ok: boolean; videoId?: string }> {
   console.log(
-    `\n=== Ideating episode ${episodeIndex + 1}/${options.count} (model=${model}, dryRun=${options.dryRun}) ===`,
+    `\n=== Ideating episode ${episodeIndex + 1}/${options.count} (model=${model}, dryRun=${options.dryRun}, autoApprove=${options.autoApprove}) ===`,
   );
 
   const selectionPrompt = buildTopicSelectionPrompt(
@@ -803,7 +848,7 @@ async function generateOneEpisode(
     console.error(
       `✖ Failed to produce a valid manifest for "${videoId}" after ${MAX_MANIFEST_ATTEMPTS} attempts. No files written.`,
     );
-    return false;
+    return { ok: false };
   }
 
   const presetsUsed = Array.from(
@@ -833,24 +878,27 @@ async function generateOneEpisode(
       presetsUsed,
       createdAt: new Date().toISOString(),
     });
-    return true;
+    return { ok: true, videoId: validatedManifest.videoId };
   }
 
-  const manifestPath = path.join(RUNS_DIR, validatedManifest.videoId, "manifest.json");
-  writeJsonFile(manifestPath, validatedManifest);
-  console.log(`✔ Wrote ${path.relative(REPO_ROOT, manifestPath)}`);
+  const finalStatus: Manifest["status"] = options.autoApprove ? "approved" : "draft";
+  const finalManifest: Manifest = { ...validatedManifest, status: finalStatus };
+
+  const manifestPath = path.join(RUNS_DIR, finalManifest.videoId, "manifest.json");
+  writeJsonFile(manifestPath, finalManifest);
+  console.log(`✔ Wrote ${path.relative(REPO_ROOT, manifestPath)} (status: ${finalStatus})`);
 
   const historyEntry: TopicHistoryEntry = {
-    videoId: validatedManifest.videoId,
+    videoId: finalManifest.videoId,
     topic: selection.topic,
-    theme: validatedManifest.theme,
-    status: validatedManifest.status,
+    theme: finalManifest.theme,
+    status: finalStatus,
     presetsUsed,
     createdAt: new Date().toISOString(),
   };
   history.push(historyEntry);
   writeJsonFile(HISTORY_PATH, history);
-  console.log(`✔ Updated ${path.relative(REPO_ROOT, HISTORY_PATH)}`);
+  console.log(`✔ Updated ${path.relative(REPO_ROOT, HISTORY_PATH)} (status: ${finalStatus})`);
 
   if (selection.unmatchedRssIdeas.length > 0) {
     const added = appendNeedsAsset(selection.unmatchedRssIdeas);
@@ -859,8 +907,8 @@ async function generateOneEpisode(
     }
   }
 
-  await sendTelegramNotification(validatedManifest, selection);
-  return true;
+  await sendTelegramNotification(finalManifest, selection, options.autoApprove);
+  return { ok: true, videoId: finalManifest.videoId };
 }
 
 async function main(): Promise<number> {
@@ -871,6 +919,7 @@ async function main(): Promise<number> {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`✖ ${msg}`);
     printUsage();
+    writeGithubOutputs({ created: "false" });
     return 2;
   }
 
@@ -883,6 +932,7 @@ async function main(): Promise<number> {
     console.error(
       "✖ Missing required environment variable: GEMINI_API_KEY. Set it via GitHub Secrets or your shell environment before running npm run ideate.",
     );
+    writeGithubOutputs({ created: "false" });
     return 1;
   }
 
@@ -892,6 +942,7 @@ async function main(): Promise<number> {
   const allowedPresets = new Set(catalog.presets.map((p) => p.id));
   if (allowedPresets.size === 0) {
     console.error(`✖ No presets registered in ${CATALOG_PATH}`);
+    writeGithubOutputs({ created: "false" });
     return 1;
   }
 
@@ -906,8 +957,9 @@ async function main(): Promise<number> {
   }
 
   let succeeded = 0;
+  let lastVideoId: string | undefined;
   for (let i = 0; i < options.count; i += 1) {
-    const ok = await generateOneEpisode(
+    const result = await generateOneEpisode(
       options,
       catalog,
       allowedPresets,
@@ -917,14 +969,23 @@ async function main(): Promise<number> {
       model,
       i,
     );
-    if (ok) {
+    if (result.ok) {
       succeeded += 1;
+      lastVideoId = result.videoId;
     } else {
+      writeGithubOutputs({ created: "false" });
       return 1;
     }
   }
 
-  console.log(`\nDone — generated ${succeeded}/${options.count} draft episode(s).`);
+  if (!options.dryRun && lastVideoId) {
+    writeGithubOutputs({ video_id: lastVideoId, created: "true" });
+  } else {
+    writeGithubOutputs({ created: "false" });
+  }
+
+  const label = options.autoApprove && !options.dryRun ? "approved" : "draft";
+  console.log(`\nDone — generated ${succeeded}/${options.count} ${label} episode(s).`);
   return 0;
 }
 
@@ -935,5 +996,6 @@ main()
   .catch((err) => {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`✖ auto-ideate failed: ${msg}`);
+    writeGithubOutputs({ created: "false" });
     process.exit(1);
   });

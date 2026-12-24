@@ -1,4 +1,4 @@
-name: Auto Ideate (Stage 4A)
+name: Auto Ideate & Render (Stage 4B)
 
 on:
   workflow_dispatch:
@@ -14,22 +14,35 @@ on:
         type: string
         default: ""
       dry_run:
-        description: "Preview generated manifest without committing or sending Telegram"
+        description: "Preview generated manifest without committing or rendering"
         required: false
         type: boolean
         default: false
-  # Uncomment after testing workflow_dispatch manually:
-  # schedule:
-  #   - cron: "0 1 * * *" # Every day at 01:00 UTC (08:00 WIB)
+      auto_render:
+        description: "Auto-approve manifest and chain directly into Render Short"
+        required: false
+        type: boolean
+        default: true
+  schedule:
+    # Daily at 01:00 UTC (08:00 WIB). Change to "0 1 */2 * *" for every 2 days.
+    - cron: "0 1 * * *"
 
 permissions:
   contents: write
 
+concurrency:
+  group: auto-ideate-pipeline
+  cancel-in-progress: false
+
 jobs:
   ideate:
-    name: Generate Draft Manifest
+    name: Ideate & Create Manifest
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      video_id: ${{ steps.ideate.outputs.video_id }}
+      created: ${{ steps.ideate.outputs.created }}
+      head_sha: ${{ steps.commit.outputs.head_sha }}
 
     steps:
       - name: Checkout repository
@@ -45,8 +58,11 @@ jobs:
         run: npm ci
 
       - name: Run auto-ideate agent
+        id: ideate
         env:
+          EVENT_NAME: ${{ github.event_name }}
           FORCED_TOPIC: ${{ inputs.topic }}
+          AUTO_RENDER: ${{ inputs.auto_render }}
           DRY_RUN: ${{ inputs.dry_run }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ inputs.model || vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
@@ -59,21 +75,22 @@ jobs:
           fi
           if [ "$DRY_RUN" = "true" ]; then
             ARGS+=(--dry-run)
+          elif [ "$EVENT_NAME" = "schedule" ] || [ "$AUTO_RENDER" = "true" ]; then
+            ARGS+=(--auto-approve)
           fi
           npm run ideate -- "${ARGS[@]}"
 
-      - name: Commit and push new draft manifest
-        if: inputs.dry_run != true
+      - name: Commit and push new manifest
+        id: commit
+        if: ${{ inputs.dry_run != true && steps.ideate.outputs.created == 'true' }}
+        env:
+          NEW_VIDEO_ID: ${{ steps.ideate.outputs.video_id }}
         run: |
           if [ -z "$(git status --porcelain runs/)" ]; then
             echo "No changes in runs/ — skipping commit."
             exit 0
           fi
 
-          NEW_VIDEO_ID="$(git status --porcelain runs/ | awk '/^\?\? runs\/[^/]+\/manifest\.json$/ { split($2, a, "/"); print a[2]; exit }')"
-          if [ -z "$NEW_VIDEO_ID" ]; then
-            NEW_VIDEO_ID="$(git status --porcelain runs/ | awk '/runs\/[^/]+\/manifest\.json$/ { split($2, a, "/"); print a[2]; exit }')"
-          fi
           if [ -z "$NEW_VIDEO_ID" ]; then
             NEW_VIDEO_ID="update"
           fi
@@ -81,5 +98,19 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add runs/
-          git commit -m "chore(auto): add draft manifest ${NEW_VIDEO_ID}"
+          git commit -m "chore(auto): add manifest ${NEW_VIDEO_ID}"
           git push origin HEAD:main
+          echo "head_sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  render:
+    name: Autopilot Render Short
+    needs: ideate
+    if: ${{ needs.ideate.outputs.created == 'true' && (github.event_name == 'schedule' || inputs.auto_render == true) && inputs.dry_run != true }}
+    uses: ./.github/workflows/render-short.yml
+    with:
+      video_id: ${{ needs.ideate.outputs.video_id }}
+      render_mode: "video"
+      dry_run: false
+      show_safe_zone: false
+      ref: ${{ needs.ideate.outputs.head_sha || 'main' }}
+    secrets: inherit

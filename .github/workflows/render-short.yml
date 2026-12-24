@@ -26,6 +26,32 @@ on:
         required: false
         type: boolean
         default: false
+  workflow_call:
+    inputs:
+      video_id:
+        description: "Folder ID under runs/ to render"
+        required: true
+        type: string
+      render_mode:
+        description: "Render mode (still or video)"
+        required: false
+        type: string
+        default: "video"
+      dry_run:
+        description: "Validate manifest only without TTS or rendering"
+        required: false
+        type: boolean
+        default: false
+      show_safe_zone:
+        description: "Overlay 9:16 safe zone guide for preview"
+        required: false
+        type: boolean
+        default: false
+      ref:
+        description: "Git ref/SHA to checkout (important when called right after bot push)"
+        required: false
+        type: string
+        default: "main"
 
 permissions:
   contents: read
@@ -34,11 +60,16 @@ jobs:
   render:
     name: Stage 1 (${{ inputs.video_id }} · ${{ inputs.render_mode }})
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 20
+    concurrency:
+      group: render-short-${{ inputs.video_id }}
+      cancel-in-progress: false
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref || github.ref_name }}
 
       - name: Setup Node.js 20
         uses: actions/setup-node@v4
@@ -123,5 +154,55 @@ jobs:
         with:
           name: short-${{ inputs.video_id }}-${{ inputs.render_mode }}
           path: runs/${{ inputs.video_id }}/out/
-          retention-days: 7
+          retention-days: 14
           if-no-files-found: warn
+
+      - name: Notify Telegram (render complete)
+        if: ${{ inputs.render_mode == 'video' && inputs.dry_run != true }}
+        continue-on-error: true
+        env:
+          VIDEO_ID: ${{ inputs.video_id }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "Telegram secrets not configured — skipping notification."
+            exit 0
+          fi
+
+          CAPTION="✅ Render complete: ${VIDEO_ID}"$'\n'"Run: ${RUN_URL}"
+          VIDEO_FILE="runs/${VIDEO_ID}/out/${VIDEO_ID}_short.mp4"
+          MAX_BYTES=47185920
+          SENT=false
+
+          if [ -f "$VIDEO_FILE" ]; then
+            FILE_SIZE="$(stat -c%s "$VIDEO_FILE")"
+            if [ "$FILE_SIZE" -lt "$MAX_BYTES" ]; then
+              if curl -sS --fail-with-body --max-time 60 \
+                -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendVideo" \
+                -F "chat_id=${TELEGRAM_CHAT_ID}" \
+                -F "video=@${VIDEO_FILE}" \
+                -F "supports_streaming=true" \
+                -F "caption=${CAPTION}" >/dev/null 2>&1; then
+                echo "Telegram sendVideo succeeded for ${VIDEO_ID} (${FILE_SIZE} bytes)."
+                SENT=true
+              else
+                echo "⚠ Telegram sendVideo failed — falling back to sendMessage."
+              fi
+            else
+              echo "Video file exceeds 45 MB (${FILE_SIZE} bytes) — sending link message."
+            fi
+          else
+            echo "Video file not found (${VIDEO_FILE}) — sending link message."
+          fi
+
+          if [ "$SENT" != "true" ]; then
+            curl -sS --fail-with-body --max-time 20 \
+              -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+              --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+              --data-urlencode "text=${CAPTION}" \
+              --data-urlencode "disable_web_page_preview=true" >/dev/null 2>&1 \
+              && echo "Telegram sendMessage succeeded for ${VIDEO_ID}." \
+              || echo "⚠ Telegram sendMessage failed."
+          fi
