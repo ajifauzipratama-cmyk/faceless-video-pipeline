@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "slug": "planetary_gear",
+    "component": "PlanetaryGear3D",
+    "status": "pr_opened",
+    "visionScore": 9,
+    "prBranch": "feat/preset-factory-51664185249",
+    "updatedAt": "2026-12-24T20:47:31.734Z"
+  }
+]
