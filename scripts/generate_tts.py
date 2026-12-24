@@ -117,7 +117,14 @@ def load_manifest(path: Path) -> dict[str, Any]:
             "pauseAfterMs": pause_after,
             "bgOpacity": float(seg.get("bgOpacity", 0.35)),
         }
-        for opt_key in ("bgMediaQuery", "bgMediaUrl", "bgPexelsQuery", "sfxQuery", "imageQuery"):
+        for opt_key in (
+            "bgMediaQuery",
+            "bgMediaUrl",
+            "bgPexelsQuery",
+            "sfxQuery",
+            "imageQuery",
+            "imageQueryFallback",
+        ):
             opt_val = seg.get(opt_key)
             if isinstance(opt_val, str) and opt_val.strip():
                 seg_entry[opt_key] = opt_val.strip()
@@ -740,7 +747,15 @@ def main(argv: list[str] | None = None) -> int:
             "captionSource": caption_source,
             "captions": captions,
         }
-        for opt_key in ("bgMediaQuery", "bgMediaUrl", "bgPexelsQuery", "sfxQuery", "imageQuery", "cardPills"):
+        for opt_key in (
+            "bgMediaQuery",
+            "bgMediaUrl",
+            "bgPexelsQuery",
+            "sfxQuery",
+            "imageQuery",
+            "imageQueryFallback",
+            "cardPills",
+        ):
             if opt_key in seg:
                 timeline_seg[opt_key] = seg[opt_key]
         timeline_segments.append(timeline_seg)

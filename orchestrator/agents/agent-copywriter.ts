@@ -5,7 +5,15 @@ import { callGeminiJson } from "../lib/gemini-client";
 import { CLICHE_PHRASES, lintManifest } from "../lib/manifest-lint";
 import type { CriticIssue } from "./agent-critic";
 import type { Brief } from "./agent-researcher";
-import { DEFAULT_RATE, DEFAULT_THEME, DEFAULT_VOICE, type PresetsCatalog } from "./types";
+import {
+  CARD_PILL_COOL_RE,
+  CARD_PILL_HOT_RE,
+  DEFAULT_RATE,
+  DEFAULT_THEME,
+  DEFAULT_VOICE,
+  findCodeLeakMatch,
+  type PresetsCatalog,
+} from "./types";
 
 // Estimate helper runs ~2.5 wps while en-US-AndrewNeural at +4% runs faster,
 // so keep estimated bounds slightly wider for real ~42–50s Shorts output.
@@ -224,10 +232,35 @@ export function validateAndGuardManifest(
       );
     }
 
+    // Anti-leak denylist: forbid 3D shader/material/code/animation-curve terms in viewer-facing copy
+    const leakChecks: Array<[string, string | undefined]> = [
+      ["narration", seg.narration],
+      ["props.badgeTop", seg.props.badgeTop],
+      ["props.calloutLabel", seg.props.calloutLabel],
+      ["props.badgeBottom", seg.props.badgeBottom],
+    ];
+    if (seg.cardPills) {
+      seg.cardPills.forEach((pill, pIdx) => {
+        leakChecks.push([`cardPills[${pIdx}].label`, pill.label]);
+      });
+    }
+    for (const [fieldName, value] of leakChecks) {
+      if (!value) {
+        continue;
+      }
+      const leaked = findCodeLeakMatch(value);
+      if (leaked) {
+        errors.push(
+          `segments[${idx}] ("${seg.id}") ${fieldName} leaks internal 3D/code term "${leaked}". Use real-world automotive engineering language instead.`,
+        );
+      }
+    }
+
     // Hybrid 70:30 guards: max 3 imageQuery, never 2 consecutive imageQuery
     let hasValidImage = Boolean(seg.imageQuery);
     if (hasValidImage && prevHasImage) {
       delete seg.imageQuery;
+      delete seg.imageQueryFallback;
       delete seg.cardPills;
       hasValidImage = false;
       console.log(
@@ -237,6 +270,7 @@ export function validateAndGuardManifest(
       imageQueryCount += 1;
       if (imageQueryCount > MAX_IMAGE_QUERIES_PER_VIDEO) {
         delete seg.imageQuery;
+        delete seg.imageQueryFallback;
         delete seg.cardPills;
         hasValidImage = false;
         console.log(
@@ -245,6 +279,23 @@ export function validateAndGuardManifest(
       }
     }
     prevHasImage = hasValidImage;
+
+    // Auto-normalize cardPills tone based on semantic keywords
+    if (seg.cardPills && seg.cardPills.length > 0) {
+      for (const pill of seg.cardPills) {
+        const expectedTone = CARD_PILL_HOT_RE.test(pill.label)
+          ? "hot"
+          : CARD_PILL_COOL_RE.test(pill.label)
+            ? "cool"
+            : null;
+        if (expectedTone && pill.tone !== expectedTone) {
+          console.log(
+            `  [guard] Normalized cardPill "${pill.label}" tone on segment #${idx + 1} ("${seg.id}"): "${pill.tone}" -> "${expectedTone}".`,
+          );
+          pill.tone = expectedTone;
+        }
+      }
+    }
 
     // Photo cards act as a visual break and reset the consecutive 3D preset counter.
     if (hasValidImage) {
@@ -397,18 +448,23 @@ function buildCopywriterPrompt(
     "BGM MOOD RULE:",
     "- Always set \"bgmMood\" to one of: \"upbeat\" (bright, lively explainers), \"tech\" (precision mechanics, engineering, turbo/RPM telemetry), or \"chill\" (calm, analytical explainers). Do NOT omit it or use \"none\".",
     "",
-    "PHYSICAL ACCURACY & LABEL RULES (CRITICAL):",
-    "- STRICTLY OBEY every preset's physicalFacts above. NEVER invent tooth counts, blade counts, cylinder counts, colors, or airflow directions that contradict physicalFacts (for example, gearbox_ratio has an 8-tooth orange driver gear and a 24-tooth blue driven gear — NEVER call it a 10-tooth or 30-tooth gear).",
+    "PHYSICAL ACCURACY, ANTI-LEAK & LABEL RULES (CRITICAL):",
+    "- physicalFacts above are BEHIND-THE-SCENES consistency guardrails so counts, ratios, and airflow directions never contradict the 3D animation — they are NOT script copy to read aloud.",
+    "- STRICTLY FORBIDDEN in narration, badgeTop, calloutLabel, badgeBottom, and cardPills: code terms, animation curves, shaders, hex codes, or artificial 3D material colors such as \"cubic ramp\", \"ramp delay\", \"spool_up\", \"spool up curve\", \"keyway\", \"transparent cylinder\", \"bright cyan\", \"cyan compressor\", \"orange exhaust valve\", \"metallic gray\", \"three yellow rings\", \"mesh\", \"shader\", \"preset\", \"camera move\", \"rev/s\", or \"#...\". Always speak in natural real-world automotive engineering language.",
+    "- NEVER invent tooth counts, blade counts, cylinder counts, colors, or airflow directions that contradict physicalFacts (for example, gearbox_ratio has an 8-tooth orange driver gear and a 24-tooth blue driven gear — NEVER call it a 10-tooth or 30-tooth gear).",
     "- Technical labels (badgeTop, calloutLabel, badgeBottom) MUST match the exact mechanical direction narrated (e.g., small 8-tooth gear driving large 24-tooth gear is \"SPEED REDUCTION\" / \"TORQUE MULTIPLIER\", NEVER \"SPEED MULTIPLIER\" or \"TRIPLE RPM\").",
     "",
     "VISUAL VARIETY, HYBRID 70:30 PHOTO & SFX RULES:",
     varietyRule,
-    "- HYBRID 70:30 FORMAT (REQUIRED on 8–9 segment videos): Include \"imageQuery\" on 2 to 3 key segments (~25–35% of the video) to display a real-world CC0 photo card floating over the podium:",
+    "- HYBRID 70:30 FORMAT (REQUIRED on 8–9 segment videos): Include \"imageQuery\" on 2 to 3 key segments (~25–35% of the video) to display a real-world CC0/stock photo card floating over the podium:",
     "  * Strongly recommended: Segment 1 (hook) uses a concrete real-world photo as a scroll-stopper, plus 1–2 cutaway moments mid-story (or final CTA if fitting).",
     "  * NEVER put \"imageQuery\" on 2 consecutive segments — photo segments MUST alternate with 3D segments.",
-    "  * Every segment with \"imageQuery\" MUST STILL include a relevant \"props.preset\" as an automatic 3D fallback if the photo fails to download.",
+    "  * Every segment with \"imageQuery\" MUST STILL include a relevant \"props.preset\" as an automatic 3D fallback if the photo fails to download or fails Vision QA.",
     "  * \"imageQuery\" must be 2–5 concrete, photographable English words (max 60 chars, e.g. \"turbocharger car engine bay\", \"aluminum car intercooler\", \"manual car gear shifter\", \"car piston cylinder\"). FORBIDDEN: abstract concepts like \"thermodynamics\", \"massive horsepower\", or \"speed reduction\".",
+    "  * REQUIRED WITH imageQuery: Always also provide \"imageQueryFallback\" (2–3 broader, easier-to-find English words, max 60 chars, e.g. \"car engine bay\", \"car turbocharger\", \"sports car engine\").",
     "  * Optional \"cardPills\" (array of 0–2 items, ONLY on segments with \"imageQuery\" when genuinely useful): { \"label\": \"SHORT LABEL\", \"tone\": \"hot\" | \"cool\" | \"neutral\" } where label is 1–2 words (max 16 chars).",
+    "    - tone MUST be \"hot\" for heat/pressure/power/combustion/boost concepts (HOT, BOOST, HEAT, EXHAUST, FIRE, PRESSURE, COMBUSTION, TURBO).",
+    "    - tone MUST be \"cool\" for cold/intake/dense/airflow concepts (COOL, COLD, INTAKE, DENSE, CHILL, INTERCOOLER).",
     "- Whenever 2 or more consecutive 3D-only segments share the same preset, you MUST assign a different cameraMove (orbit_slow | zoom_in | pan_side) to each consecutive segment.",
     "- Optional segment-level \"sfxQuery\" (1–3 simple lowercase English words, max 40 chars, e.g. \"engine rev\", \"car engine\", \"air hiss\", \"metal click\", \"gear shift\", \"turbo whistle\"): include on AT MOST 3–4 key segments per video (NOT every segment, to keep audio clean).",
     "",

@@ -131,26 +131,13 @@ async function fetchGeminiResponseWithRetry(
   );
 }
 
-export async function callGeminiJson<T>(
-  options: CallGeminiJsonOptions,
-): Promise<{ parsed: T; rawText: string }> {
-  const { agentName, prompt, systemInstruction, apiKey, model, temperature = 0.7 } = options;
-  const primaryModel = normalizeGeminiModel(model);
-  const payloadJson = JSON.stringify({
-    systemInstruction: {
-      parts: [{ text: systemInstruction }],
-    },
-    contents: [
-      {
-        role: "user",
-        parts: [{ text: prompt }],
-      },
-    ],
-    generationConfig: {
-      responseMimeType: "application/json",
-      temperature,
-    },
-  });
+async function executeGeminiJsonPayload<T>(params: {
+  agentName: string;
+  payloadJson: string;
+  apiKey: string;
+  primaryModel: string;
+}): Promise<{ parsed: T; rawText: string }> {
+  const { agentName, payloadJson, apiKey, primaryModel } = params;
 
   let response: Response;
   try {
@@ -205,4 +192,110 @@ export async function callGeminiJson<T>(
       `[Gemini:${agentName}] API returned invalid JSON (${msg}): ${cleaned.slice(0, 240)}`,
     );
   }
+}
+
+export async function callGeminiJson<T>(
+  options: CallGeminiJsonOptions,
+): Promise<{ parsed: T; rawText: string }> {
+  const { agentName, prompt, systemInstruction, apiKey, model, temperature = 0.7 } = options;
+  const primaryModel = normalizeGeminiModel(model);
+  const payloadJson = JSON.stringify({
+    systemInstruction: {
+      parts: [{ text: systemInstruction }],
+    },
+    contents: [
+      {
+        role: "user",
+        parts: [{ text: prompt }],
+      },
+    ],
+    generationConfig: {
+      responseMimeType: "application/json",
+      temperature,
+    },
+  });
+
+  return executeGeminiJsonPayload<T>({
+    agentName,
+    payloadJson,
+    apiKey,
+    primaryModel,
+  });
+}
+
+export type GeminiInlineImage = {
+  mimeType: string;
+  dataBase64: string;
+  label?: string;
+};
+
+export type GenerateGeminiJsonWithImagesOptions = {
+  agentName: string;
+  prompt: string;
+  images: GeminiInlineImage[];
+  systemInstruction?: string;
+  apiKey: string;
+  model?: string;
+  temperature?: number;
+};
+
+export async function generateGeminiJsonWithImages<T>(
+  options: GenerateGeminiJsonWithImagesOptions,
+): Promise<{ parsed: T; rawText: string }> {
+  const {
+    agentName,
+    prompt,
+    images,
+    systemInstruction,
+    apiKey,
+    model,
+    temperature = 0.2,
+  } = options;
+
+  const selectedModel =
+    process.env.GEMINI_VISION_MODEL?.trim() ||
+    model?.trim() ||
+    process.env.GEMINI_MODEL?.trim() ||
+    DEFAULT_GEMINI_MODEL;
+  const primaryModel = normalizeGeminiModel(selectedModel);
+
+  const parts: Array<
+    | { text: string }
+    | { inline_data: { mime_type: string; data: string } }
+  > = [{ text: prompt }];
+
+  images.forEach((img, idx) => {
+    parts.push({ text: img.label ?? `Candidate image index ${idx}` });
+    parts.push({
+      inline_data: {
+        mime_type: img.mimeType,
+        data: img.dataBase64,
+      },
+    });
+  });
+
+  const body: Record<string, unknown> = {
+    contents: [
+      {
+        role: "user",
+        parts,
+      },
+    ],
+    generationConfig: {
+      responseMimeType: "application/json",
+      temperature,
+    },
+  };
+  if (systemInstruction?.trim()) {
+    body.systemInstruction = {
+      parts: [{ text: systemInstruction.trim() }],
+    };
+  }
+
+  return executeGeminiJsonPayload<T>({
+    agentName,
+    payloadJson: JSON.stringify(body),
+    apiKey,
+    primaryModel,
+  });
 }

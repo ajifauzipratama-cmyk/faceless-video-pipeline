@@ -9,7 +9,9 @@ import {
 } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { z } from "zod";
 import { USER_AGENT } from "./fetch-openverse";
+import { generateGeminiJsonWithImages, type GeminiInlineImage } from "./lib/gemini-client";
 import { resolveFfmpegTool } from "./lib/media-tools";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -17,14 +19,25 @@ const __dirname = path.dirname(__filename);
 const DEFAULT_REPO_ROOT = path.resolve(__dirname, "..");
 
 const OPENVERSE_IMAGE_ENDPOINT = "https://api.openverse.org/v1/images/";
+const PIXABAY_IMAGE_ENDPOINT = "https://pixabay.com/api/";
 const SEARCH_TIMEOUT_MS = 10_000;
 const SEARCH_MAX_ATTEMPTS = 3;
 const SEARCH_BACKOFF_MS = [3_000, 6_000] as const;
 const DOWNLOAD_TIMEOUT_MS = 12_000;
-const MAX_CANDIDATES_TO_TRY = 5;
+const MAX_CANDIDATES_FOR_QA = 4;
+const MIN_OPENVERSE_BEFORE_PIXABAY = 3;
 const MIN_IMAGE_BYTES = 4096;
+const MIN_THUMB_BYTES = 512;
+const MAX_INLINE_THUMB_BYTES = 250 * 1024;
 const MAX_DOWNLOAD_BYTES = 15 * 1024 * 1024;
 const MISS_CACHE_TTL_MS = 3 * 24 * 60 * 60 * 1000;
+const MIN_VISION_SCORE = 7;
+
+export type ImageContext = {
+  topic?: string;
+  narration?: string;
+  badgeTop?: string;
+};
 
 export type OpenverseImageResult = {
   filePath: string;
@@ -33,6 +46,8 @@ export type OpenverseImageResult = {
   title: string;
   id: string;
   license: string;
+  visionScore?: number;
+  visionReason?: string;
 };
 
 type CacheIndexEntry = {
@@ -43,6 +58,8 @@ type CacheIndexEntry = {
   creator?: string | null;
   license?: string;
   foreignLandingUrl?: string | null;
+  visionScore?: number;
+  visionReason?: string;
   updatedAt: string;
 };
 
@@ -66,6 +83,47 @@ type OpenverseImageItem = {
 type OpenverseImageSearchResponse = {
   results?: OpenverseImageItem[];
 };
+
+type PixabayImageHit = {
+  id?: number;
+  pageURL?: string;
+  tags?: string;
+  previewURL?: string;
+  webformatURL?: string;
+  largeImageURL?: string;
+  imageWidth?: number;
+  imageHeight?: number;
+  user?: string;
+};
+
+type PixabayImageSearchResponse = {
+  hits?: PixabayImageHit[];
+};
+
+type NormalizedImageCandidate = {
+  id: string;
+  title: string;
+  url: string;
+  thumbnailUrl: string | null;
+  provider: string;
+  creator: string | null;
+  license: string;
+  foreignLandingUrl: string | null;
+  category: string | null;
+  width: number | null;
+  height: number | null;
+};
+
+const visionQaResponseSchema = z.object({
+  selectedIndex: z.number().int().nullable(),
+  scores: z.array(
+    z.object({
+      index: z.number().int().min(0),
+      score: z.number().min(1).max(10),
+      reason: z.string().trim().min(2),
+    }),
+  ),
+});
 
 export function slugifyImageQuery(query: string): string {
   const slug = query
@@ -136,10 +194,11 @@ function scoreWidthTier(width: number | null): { tier: number; dist: number } {
   return { tier: 1, dist: Math.abs(width - 1400) };
 }
 
-function selectRankedImageCandidates(
+function selectOpenverseCandidates(
   items: OpenverseImageItem[],
+  query: string,
   unavailableSources: Set<string>,
-): OpenverseImageItem[] {
+): NormalizedImageCandidate[] {
   const eligible = items.filter((item) => {
     if (!item || typeof item !== "object") {
       return false;
@@ -203,12 +262,12 @@ function selectRankedImageCandidates(
     return rankA.dist - rankB.dist;
   });
 
-  // Interleave distinct sources first so one flaky host doesn't exhaust all 5 tries
+  // Interleave distinct sources first so one flaky host doesn't exhaust all slots
   const ordered: OpenverseImageItem[] = [];
   const usedIndices = new Set<number>();
   const seenSources = new Set<string>();
 
-  for (let i = 0; i < sorted.length && ordered.length < MAX_CANDIDATES_TO_TRY; i += 1) {
+  for (let i = 0; i < sorted.length && ordered.length < MAX_CANDIDATES_FOR_QA; i += 1) {
     const src = (sorted[i].source ?? "unknown").toLowerCase().trim();
     if (!seenSources.has(src)) {
       seenSources.add(src);
@@ -216,13 +275,28 @@ function selectRankedImageCandidates(
       ordered.push(sorted[i]);
     }
   }
-  for (let i = 0; i < sorted.length && ordered.length < MAX_CANDIDATES_TO_TRY; i += 1) {
+  for (let i = 0; i < sorted.length && ordered.length < MAX_CANDIDATES_FOR_QA; i += 1) {
     if (!usedIndices.has(i)) {
       ordered.push(sorted[i]);
     }
   }
 
-  return ordered;
+  return ordered.map((item, idx) => ({
+    id: item.id ?? `ov-${idx}`,
+    title: item.title ?? query,
+    url: item.url as string,
+    thumbnailUrl:
+      isValidHttpUrl(item.thumbnail) && !isDisallowedFormatUrl(item.thumbnail)
+        ? item.thumbnail
+        : null,
+    provider: (item.source ?? "unknown").toLowerCase().trim(),
+    creator: item.creator ?? null,
+    license: (item.license ?? "cc0").toLowerCase(),
+    foreignLandingUrl: item.foreign_landing_url ?? null,
+    category: item.category ?? null,
+    width: typeof item.width === "number" && Number.isFinite(item.width) ? item.width : null,
+    height: typeof item.height === "number" && Number.isFinite(item.height) ? item.height : null,
+  }));
 }
 
 async function searchOpenverseImages(query: string): Promise<OpenverseImageItem[] | null> {
@@ -285,11 +359,102 @@ async function searchOpenverseImages(query: string): Promise<OpenverseImageItem[
   return null;
 }
 
+async function searchPixabayImages(
+  query: string,
+  apiKey: string,
+  maxCount: number,
+): Promise<NormalizedImageCandidate[] | null> {
+  const safeQuery = query.trim().slice(0, 100);
+  const url =
+    `${PIXABAY_IMAGE_ENDPOINT}?key=${encodeURIComponent(apiKey)}` +
+    `&q=${encodeURIComponent(safeQuery)}` +
+    `&image_type=photo&safesearch=true&per_page=10&min_width=640`;
+
+  try {
+    const response = await fetch(url, {
+      headers: {
+        "User-Agent": USER_AGENT,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(SEARCH_TIMEOUT_MS),
+    });
+
+    if (!response.ok) {
+      console.warn(`  [Pixabay image] search returned HTTP ${response.status} for "${safeQuery}"`);
+      return null;
+    }
+
+    const data = (await response.json()) as PixabayImageSearchResponse;
+    const hits = Array.isArray(data.hits) ? data.hits : [];
+    const results: NormalizedImageCandidate[] = [];
+
+    for (const hit of hits) {
+      if (results.length >= maxCount) {
+        break;
+      }
+      const primaryUrl = isValidHttpUrl(hit.largeImageURL)
+        ? hit.largeImageURL
+        : isValidHttpUrl(hit.webformatURL)
+          ? hit.webformatURL
+          : null;
+      if (!primaryUrl || isDisallowedFormatUrl(primaryUrl)) {
+        continue;
+      }
+      const width =
+        typeof hit.imageWidth === "number" && Number.isFinite(hit.imageWidth)
+          ? hit.imageWidth
+          : null;
+      const height =
+        typeof hit.imageHeight === "number" && Number.isFinite(hit.imageHeight)
+          ? hit.imageHeight
+          : null;
+      if (width !== null && height !== null) {
+        if (width < 500 || height < 400) {
+          continue;
+        }
+        const ratio = width / height;
+        if (ratio > 2.4 || ratio < 0.45) {
+          continue;
+        }
+      }
+      const thumbUrl = isValidHttpUrl(hit.previewURL)
+        ? hit.previewURL
+        : isValidHttpUrl(hit.webformatURL)
+          ? hit.webformatURL
+          : null;
+
+      results.push({
+        id: hit.id !== undefined ? String(hit.id) : `px-${results.length}`,
+        title: (hit.tags ?? safeQuery).trim() || safeQuery,
+        url: primaryUrl,
+        thumbnailUrl: thumbUrl && !isDisallowedFormatUrl(thumbUrl) ? thumbUrl : null,
+        provider: "pixabay",
+        creator: hit.user ?? null,
+        license: "pixabay",
+        foreignLandingUrl: isValidHttpUrl(hit.pageURL) ? hit.pageURL : null,
+        category: "photograph",
+        width,
+        height,
+      });
+    }
+
+    return results;
+  } catch (err) {
+    const rawMsg = err instanceof Error ? err.message : String(err);
+    const safeMsg = rawMsg.replaceAll(apiKey, "[REDACTED]");
+    console.warn(`  [Pixabay image] search failed for "${safeQuery}": ${safeMsg}`);
+    return null;
+  }
+}
+
 type DownloadAttemptResult =
-  | { ok: true; buffer: Buffer }
+  | { ok: true; buffer: Buffer; contentType: string }
   | { ok: false; hostFailure: boolean; reason: string };
 
-async function tryDownloadImageUrl(url: string): Promise<DownloadAttemptResult> {
+async function tryDownloadImageUrl(
+  url: string,
+  minBytes: number = MIN_IMAGE_BYTES,
+): Promise<DownloadAttemptResult> {
   try {
     const response = await fetch(url, {
       redirect: "follow",
@@ -323,15 +488,82 @@ async function tryDownloadImageUrl(url: string): Promise<DownloadAttemptResult> 
 
     const arrayBuf = await response.arrayBuffer();
     const buffer = Buffer.from(arrayBuf);
-    if (buffer.length <= MIN_IMAGE_BYTES || buffer.length > MAX_DOWNLOAD_BYTES) {
+    if (buffer.length <= minBytes || buffer.length > MAX_DOWNLOAD_BYTES) {
       return { ok: false, hostFailure: false, reason: `invalid size (${buffer.length} bytes)` };
     }
 
-    return { ok: true, buffer };
+    return { ok: true, buffer, contentType };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     return { ok: false, hostFailure: true, reason: msg };
   }
+}
+
+function resizeThumbnailWithFfmpeg(
+  buffer: Buffer,
+  tmpDir: string,
+  tag: string,
+  repoRoot: string,
+): { mimeType: string; dataBase64: string } | null {
+  const inPath = path.join(tmpDir, `${tag}.in.tmp`);
+  const outPath = path.join(tmpDir, `${tag}.thumb.jpg`);
+  try {
+    writeFileSync(inPath, buffer);
+    const ffmpeg = resolveFfmpegTool("ffmpeg", repoRoot);
+    const res = spawnSync(
+      ffmpeg.cmd,
+      [
+        ...ffmpeg.prefixArgs,
+        "-hide_banner",
+        "-y",
+        "-i",
+        inPath,
+        "-vf",
+        "scale='min(512,iw)':-2",
+        "-frames:v",
+        "1",
+        "-q:v",
+        "6",
+        outPath,
+      ],
+      {
+        encoding: "utf-8",
+        maxBuffer: 10 * 1024 * 1024,
+      },
+    );
+
+    if (res.error || res.status !== 0 || !existsSync(outPath)) {
+      return null;
+    }
+    const thumbBuf = readFileSync(outPath);
+    if (thumbBuf.length <= MIN_THUMB_BYTES) {
+      return null;
+    }
+    return {
+      mimeType: "image/jpeg",
+      dataBase64: thumbBuf.toString("base64"),
+    };
+  } finally {
+    if (existsSync(inPath)) {
+      unlinkSync(inPath);
+    }
+    if (existsSync(outPath)) {
+      unlinkSync(outPath);
+    }
+  }
+}
+
+function inferInlineMimeType(contentType: string): string | null {
+  if (contentType.includes("image/jpeg") || contentType.includes("image/jpg")) {
+    return "image/jpeg";
+  }
+  if (contentType.includes("image/png")) {
+    return "image/png";
+  }
+  if (contentType.includes("image/webp")) {
+    return "image/webp";
+  }
+  return null;
 }
 
 function normalizeImageWithFfmpeg(
@@ -371,9 +603,161 @@ function normalizeImageWithFfmpeg(
   return existsSync(outJpgPath) && statSync(outJpgPath).size > MIN_IMAGE_BYTES;
 }
 
+async function prepareCandidateThumb(
+  candidate: NormalizedImageCandidate,
+  cacheDir: string,
+  slug: string,
+  idx: number,
+  repoRoot: string,
+  unavailableSources: Set<string>,
+): Promise<{ inlineImage: GeminiInlineImage; usedHostFailure: boolean } | null> {
+  if (unavailableSources.has(candidate.provider)) {
+    return null;
+  }
+
+  let dl: DownloadAttemptResult | null = null;
+  let fromFullUrl = false;
+  if (candidate.thumbnailUrl) {
+    dl = await tryDownloadImageUrl(candidate.thumbnailUrl, MIN_THUMB_BYTES);
+  }
+  if (!dl || !dl.ok) {
+    fromFullUrl = true;
+    dl = await tryDownloadImageUrl(candidate.url, MIN_IMAGE_BYTES);
+  }
+
+  if (!dl.ok) {
+    if (dl.hostFailure) {
+      unavailableSources.add(candidate.provider);
+      console.warn(
+        `  [Vision QA] source "${candidate.provider}" failed thumbnail fetch (${dl.reason}); marking unavailable for this run.`,
+      );
+      return null;
+    }
+    return null;
+  }
+
+  const knownMime = inferInlineMimeType(dl.contentType);
+  if (!fromFullUrl && knownMime && dl.buffer.length <= MAX_INLINE_THUMB_BYTES) {
+    return {
+      inlineImage: {
+        mimeType: knownMime,
+        dataBase64: dl.buffer.toString("base64"),
+      },
+      usedHostFailure: false,
+    };
+  }
+
+  const resized = resizeThumbnailWithFfmpeg(dl.buffer, cacheDir, `${slug}-${idx}`, repoRoot);
+  if (!resized) {
+    return null;
+  }
+  return {
+    inlineImage: resized,
+    usedHostFailure: false,
+  };
+}
+
+function buildVisionQaPrompt(
+  query: string,
+  evalCandidates: Array<{ index: number; candidate: NormalizedImageCandidate }>,
+  context?: ImageContext,
+): string {
+  const candidateMeta = evalCandidates.map(({ index, candidate }) => ({
+    index,
+    provider: candidate.provider,
+    title: candidate.title,
+  }));
+
+  return [
+    "You are a strict visual QA judge for a YouTube Shorts automotive explainer.",
+    `Target imageQuery: "${query}"`,
+    ...(context?.topic ? [`Episode topic: "${context.topic}"`] : []),
+    ...(context?.badgeTop ? [`Card badgeTop: "${context.badgeTop}"`] : []),
+    ...(context?.narration ? [`Segment narration: "${context.narration}"`] : []),
+    "",
+    "CANDIDATE IMAGES:",
+    JSON.stringify(candidateMeta, null, 2),
+    "",
+    "TASK:",
+    "- Inspect each attached candidate image carefully (matched by index 0..N-1).",
+    "- Score each image from 1 to 10 on visual quality, sharpness, and literal relevance to the narration and target query.",
+    "- STRICT SELECTION RULES:",
+    "  * Select ONLY an image with score >= 7 that clearly shows the real automotive component, mechanism, or scene described in the narration.",
+    "  * REJECT (score <= 5) any random car badge/emblem, unrelated vintage/antique car, watermark, large promotional text overlay, blurry diagram, cartoon/clipart, or off-topic object.",
+    "  * If NO image scores >= 7, you MUST return selectedIndex: null.",
+    "",
+    "Return ONLY valid JSON matching:",
+    JSON.stringify(
+      {
+        selectedIndex: null,
+        scores: [
+          {
+            index: 0,
+            score: 4,
+            reason: "Short concrete explanation of what the image actually shows",
+          },
+        ],
+      },
+      null,
+      2,
+    ),
+  ].join("\n");
+}
+
+async function downloadAndSaveCandidate(
+  candidate: NormalizedImageCandidate,
+  tmpPath: string,
+  jpgPath: string,
+  repoRoot: string,
+  unavailableSources: Set<string>,
+): Promise<{ ok: true } | { ok: false; hostFailure: boolean }> {
+  let dl = await tryDownloadImageUrl(candidate.url, MIN_IMAGE_BYTES);
+  if (
+    !dl.ok &&
+    candidate.thumbnailUrl &&
+    candidate.thumbnailUrl !== candidate.url &&
+    !isDisallowedFormatUrl(candidate.thumbnailUrl)
+  ) {
+    console.warn(
+      `  [Openverse image] primary URL failed from "${candidate.provider}" (${dl.reason}); trying thumbnail once...`,
+    );
+    dl = await tryDownloadImageUrl(candidate.thumbnailUrl, MIN_IMAGE_BYTES);
+  }
+
+  if (!dl.ok) {
+    if (dl.hostFailure) {
+      unavailableSources.add(candidate.provider);
+      console.warn(
+        `  [Openverse image] source "${candidate.provider}" failed (${dl.reason}); marking unavailable for this run.`,
+      );
+    } else {
+      console.warn(
+        `  [Openverse image] skipped candidate from "${candidate.provider}" (${dl.reason}).`,
+      );
+    }
+    return { ok: false, hostFailure: dl.hostFailure };
+  }
+
+  try {
+    writeFileSync(tmpPath, dl.buffer);
+    const normalized = normalizeImageWithFfmpeg(tmpPath, jpgPath, repoRoot);
+    if (!normalized) {
+      if (existsSync(jpgPath)) {
+        unlinkSync(jpgPath);
+      }
+      return { ok: false, hostFailure: false };
+    }
+    return { ok: true };
+  } finally {
+    if (existsSync(tmpPath)) {
+      unlinkSync(tmpPath);
+    }
+  }
+}
+
 export async function fetchOpenverseImage(
   query: string,
-  options: { unavailableSources?: Set<string>; repoRoot?: string } = {},
+  options: { unavailableSources?: Set<string>; repoRoot?: string; context?: ImageContext } = {},
 ): Promise<OpenverseImageResult | null> {
   const trimmed = query.trim();
   if (!trimmed) {
@@ -382,6 +766,7 @@ export async function fetchOpenverseImage(
 
   const repoRoot = options.repoRoot ?? DEFAULT_REPO_ROOT;
   const unavailableSources = options.unavailableSources ?? new Set<string>();
+  const context = options.context;
   const cacheDir = path.join(repoRoot, "assets", "images", "image-cache");
   const indexPath = path.join(cacheDir, "index.json");
   mkdirSync(cacheDir, { recursive: true });
@@ -401,6 +786,8 @@ export async function fetchOpenverseImage(
         title: cached.title ?? trimmed,
         id: cached.id ?? slug,
         license: cached.license ?? "cc0",
+        ...(cached.visionScore !== undefined ? { visionScore: cached.visionScore } : {}),
+        ...(cached.visionReason ? { visionReason: cached.visionReason } : {}),
       };
     }
 
@@ -412,21 +799,43 @@ export async function fetchOpenverseImage(
     }
   }
 
-  const results = await searchOpenverseImages(trimmed);
-  if (results === null) {
-    // Transient search error — do NOT cache miss.
-    return null;
+  const openverseResults = await searchOpenverseImages(trimmed);
+  const openverseFailed = openverseResults === null;
+  const candidates: NormalizedImageCandidate[] = openverseResults
+    ? selectOpenverseCandidates(openverseResults, trimmed, unavailableSources)
+    : [];
+
+  const pixabayKey = process.env.PIXABAY_API_KEY?.trim() ?? "";
+  let pixabayFailed = false;
+  if (
+    candidates.length < MIN_OPENVERSE_BEFORE_PIXABAY &&
+    pixabayKey.length > 0 &&
+    !unavailableSources.has("pixabay")
+  ) {
+    const needed = MAX_CANDIDATES_FOR_QA - candidates.length;
+    const pxResults = await searchPixabayImages(trimmed, pixabayKey, needed);
+    if (pxResults === null) {
+      pixabayFailed = true;
+    } else {
+      const seenUrls = new Set(candidates.map((c) => c.url));
+      for (const px of pxResults) {
+        if (candidates.length >= MAX_CANDIDATES_FOR_QA) {
+          break;
+        }
+        if (!seenUrls.has(px.url)) {
+          seenUrls.add(px.url);
+          candidates.push(px);
+        }
+      }
+    }
   }
 
-  if (results.length === 0) {
-    index[slug] = { status: "miss", updatedAt: new Date().toISOString() };
-    writeCacheIndex(indexPath, index);
-    return null;
-  }
-
-  const candidates = selectRankedImageCandidates(results, unavailableSources);
   if (candidates.length === 0) {
-    const hadAnyCc0 = results.some(
+    if (openverseFailed || pixabayFailed) {
+      // Transient search error — do NOT cache miss.
+      return null;
+    }
+    const hadAnyCc0 = (openverseResults ?? []).some(
       (item) => (item.license ?? "").toLowerCase() === "cc0" && isValidHttpUrl(item.url),
     );
     if (!hadAnyCc0 || unavailableSources.size === 0) {
@@ -436,77 +845,186 @@ export async function fetchOpenverseImage(
     return null;
   }
 
+  const geminiKey = process.env.GEMINI_API_KEY?.trim() ?? "";
+
+  // ---------------------------------------------------------------------------
+  // Path A: Gemini Vision QA enabled — score up to 4 thumbnails in 1 call
+  // ---------------------------------------------------------------------------
+  if (geminiKey.length > 0) {
+    const evalItems: Array<{
+      index: number;
+      candidate: NormalizedImageCandidate;
+      inlineImage: GeminiInlineImage;
+    }> = [];
+
+    for (const candidate of candidates) {
+      if (evalItems.length >= MAX_CANDIDATES_FOR_QA) {
+        break;
+      }
+      const prepared = await prepareCandidateThumb(
+        candidate,
+        cacheDir,
+        slug,
+        evalItems.length,
+        repoRoot,
+        unavailableSources,
+      );
+      if (!prepared) {
+        continue;
+      }
+      const idx = evalItems.length;
+      evalItems.push({
+        index: idx,
+        candidate,
+        inlineImage: {
+          ...prepared.inlineImage,
+          label: `Candidate image index ${idx} (provider=${candidate.provider})`,
+        },
+      });
+    }
+
+    if (evalItems.length === 0) {
+      // Could not fetch any thumbnails (likely host outages) — do not cache miss.
+      return null;
+    }
+
+    let qaParsed: z.infer<typeof visionQaResponseSchema>;
+    try {
+      const qaPrompt = buildVisionQaPrompt(trimmed, evalItems, context);
+      const qaRes = await generateGeminiJsonWithImages<unknown>({
+        agentName: "vision-qa",
+        prompt: qaPrompt,
+        images: evalItems.map((e) => e.inlineImage),
+        systemInstruction:
+          "You are a strict automotive visual QA judge. Only approve sharp, literal matches scoring >= 7. Return ONLY valid JSON.",
+        apiKey: geminiKey,
+        temperature: 0.15,
+      });
+
+      const validated = visionQaResponseSchema.safeParse(qaRes.parsed);
+      if (!validated.success) {
+        console.warn(
+          `  [Vision QA] invalid JSON schema for "${trimmed}" — falling back to 3D without caching miss.`,
+        );
+        return null;
+      }
+      qaParsed = validated.data;
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.warn(
+        `  [Vision QA] API error for "${trimmed}" (${msg}) — falling back to 3D without caching miss.`,
+      );
+      return null;
+    }
+
+    const selIdx = qaParsed.selectedIndex;
+    const scoreMap = new Map(qaParsed.scores.map((s) => [s.index, s]));
+    const selectedScore = selIdx !== null ? scoreMap.get(selIdx) : undefined;
+
+    if (
+      selIdx === null ||
+      selIdx < 0 ||
+      selIdx >= evalItems.length ||
+      !selectedScore ||
+      selectedScore.score < MIN_VISION_SCORE
+    ) {
+      const best = [...qaParsed.scores].sort((a, b) => b.score - a.score)[0];
+      console.log(
+        `  [Vision QA] REJECTED all ${evalItems.length} candidate(s) for "${trimmed}"` +
+          (best ? ` (best score=${best.score}/10: ${best.reason})` : "") +
+          " — falling back to 3D.",
+      );
+      index[slug] = { status: "miss", updatedAt: new Date().toISOString() };
+      writeCacheIndex(indexPath, index);
+      return null;
+    }
+
+    const chosen = evalItems[selIdx].candidate;
+    const saveRes = await downloadAndSaveCandidate(
+      chosen,
+      tmpPath,
+      jpgPath,
+      repoRoot,
+      unavailableSources,
+    );
+    if (!saveRes.ok) {
+      return null;
+    }
+
+    index[slug] = {
+      status: "ok",
+      id: chosen.id,
+      title: chosen.title,
+      provider: chosen.provider,
+      creator: chosen.creator,
+      license: chosen.license,
+      foreignLandingUrl: chosen.foreignLandingUrl,
+      visionScore: selectedScore.score,
+      visionReason: selectedScore.reason,
+      updatedAt: new Date().toISOString(),
+    };
+    writeCacheIndex(indexPath, index);
+
+    console.log(
+      `  [Vision QA] APPROVED "${trimmed}" -> ${chosen.provider}:${chosen.id} (score=${selectedScore.score}/10: ${selectedScore.reason})`,
+    );
+
+    return {
+      filePath: jpgPath,
+      source: "downloaded",
+      provider: chosen.provider,
+      title: chosen.title,
+      id: chosen.id,
+      license: chosen.license,
+      visionScore: selectedScore.score,
+      visionReason: selectedScore.reason,
+    };
+  }
+
+  // ---------------------------------------------------------------------------
+  // Path B: No GEMINI_API_KEY configured — keep keyless fallback download loop
+  // ---------------------------------------------------------------------------
+  console.log("  [Vision QA] skipped (GEMINI_API_KEY not set)");
   let sawHostFailure = false;
 
   for (const candidate of candidates) {
-    const provider = (candidate.source ?? "unknown").toLowerCase().trim();
-    if (unavailableSources.has(provider)) {
+    if (unavailableSources.has(candidate.provider)) {
       continue;
     }
-    if (!isValidHttpUrl(candidate.url)) {
-      continue;
-    }
-
-    let dl = await tryDownloadImageUrl(candidate.url);
-    if (!dl.ok && isValidHttpUrl(candidate.thumbnail) && candidate.thumbnail !== candidate.url && !isDisallowedFormatUrl(candidate.thumbnail)) {
-      console.warn(
-        `  [Openverse image] primary URL failed from "${provider}" (${dl.reason}); trying thumbnail once...`,
-      );
-      dl = await tryDownloadImageUrl(candidate.thumbnail);
-    }
-
-    if (!dl.ok) {
-      if (dl.hostFailure) {
-        unavailableSources.add(provider);
+    const saveRes = await downloadAndSaveCandidate(
+      candidate,
+      tmpPath,
+      jpgPath,
+      repoRoot,
+      unavailableSources,
+    );
+    if (!saveRes.ok) {
+      if (saveRes.hostFailure) {
         sawHostFailure = true;
-        console.warn(
-          `  [Openverse image] source "${provider}" failed (${dl.reason}); marking unavailable for this run.`,
-        );
-      } else {
-        console.warn(`  [Openverse image] skipped candidate from "${provider}" (${dl.reason}).`);
       }
       continue;
     }
 
-    try {
-      writeFileSync(tmpPath, dl.buffer);
-      const normalized = normalizeImageWithFfmpeg(tmpPath, jpgPath, repoRoot);
-      if (!normalized) {
-        if (existsSync(jpgPath)) {
-          unlinkSync(jpgPath);
-        }
-        continue;
-      }
+    index[slug] = {
+      status: "ok",
+      id: candidate.id,
+      title: candidate.title,
+      provider: candidate.provider,
+      creator: candidate.creator,
+      license: candidate.license,
+      foreignLandingUrl: candidate.foreignLandingUrl,
+      updatedAt: new Date().toISOString(),
+    };
+    writeCacheIndex(indexPath, index);
 
-      const id = candidate.id ?? slug;
-      const title = candidate.title ?? trimmed;
-      const license = (candidate.license ?? "cc0").toLowerCase();
-
-      index[slug] = {
-        status: "ok",
-        id,
-        title,
-        provider,
-        creator: candidate.creator ?? null,
-        license,
-        foreignLandingUrl: candidate.foreign_landing_url ?? null,
-        updatedAt: new Date().toISOString(),
-      };
-      writeCacheIndex(indexPath, index);
-
-      return {
-        filePath: jpgPath,
-        source: "downloaded",
-        provider,
-        title,
-        id,
-        license,
-      };
-    } finally {
-      if (existsSync(tmpPath)) {
-        unlinkSync(tmpPath);
-      }
-    }
+    return {
+      filePath: jpgPath,
+      source: "downloaded",
+      provider: candidate.provider,
+      title: candidate.title,
+      id: candidate.id,
+      license: candidate.license,
+    };
   }
 
   if (!sawHostFailure) {

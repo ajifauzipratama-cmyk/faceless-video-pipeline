@@ -169,6 +169,7 @@ const segmentBase = {
   bgPexelsQuery: z.string().trim().min(1).optional(),
   sfxQuery: z.string().trim().min(1).max(40).optional(),
   imageQuery: z.string().trim().min(1).max(60).optional(),
+  imageQueryFallback: z.string().trim().min(1).max(60).optional(),
   cardPills: z.array(cardPillSchema).max(2).optional(),
 };
 

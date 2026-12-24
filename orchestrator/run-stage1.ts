@@ -106,6 +106,9 @@ type QaOpenverseImageEntry = {
   imageId?: string;
   title?: string;
   license?: string;
+  visionScore?: number;
+  visionReason?: string;
+  fallbackQueryUsed?: string;
 };
 
 type QaVisualReport = {
@@ -418,11 +421,16 @@ async function main(): Promise<number> {
 
     const imageQueries = manifest.segments
       .filter((s) => Boolean(s.imageQuery))
-      .map((s) => ({ segmentId: s.id, query: s.imageQuery! }));
+      .map((s) => ({
+        segmentId: s.id,
+        query: s.imageQuery!,
+        fallback: s.imageQueryFallback,
+      }));
     if (imageQueries.length > 0) {
       console.log(`[DRY-RUN] Openverse image queries planned (${imageQueries.length}):`);
       for (const item of imageQueries) {
-        console.log(`  - ${item.segmentId}: imageQuery="${item.query}"`);
+        const fbNote = item.fallback ? ` (fallback="${item.fallback}")` : "";
+        console.log(`  - ${item.segmentId}: imageQuery="${item.query}"${fbNote}`);
       }
     }
 
@@ -475,7 +483,27 @@ async function main(): Promise<number> {
 
   const timeline = timelineSchema.parse(JSON.parse(readFileSync(timelinePath, "utf-8")));
 
-  // Step (c2): Resolve optional Openverse CC0 photos for hybrid photo+3D segments
+  // Step (c2): Resolve optional Openverse CC0 / Pixabay photos with Vision QA for hybrid segments
+  let episodeTopic = videoId;
+  for (const [metaFile, key] of [
+    ["brief.json", "topic"],
+    ["metadata.json", "title"],
+  ] as const) {
+    const metaPath = path.join(runDir, metaFile);
+    if (existsSync(metaPath)) {
+      try {
+        const parsedMeta = JSON.parse(readFileSync(metaPath, "utf-8")) as Record<string, unknown>;
+        const value = parsedMeta[key];
+        if (typeof value === "string" && value.trim()) {
+          episodeTopic = value.trim();
+          break;
+        }
+      } catch {
+        // Ignore malformed optional metadata file
+      }
+    }
+  }
+
   const unavailableImageSources = new Set<string>();
   const imageSlugCache = new Map<string, OpenverseImageResult | null>();
   const resolvedImageFiles = new Map<string, string>();
@@ -483,26 +511,57 @@ async function main(): Promise<number> {
   let madeUncachedImageCall = false;
   let timelineMutated = false;
 
+  const resolveImageQueryCached = async (
+    query: string,
+    context: { topic?: string; narration?: string; badgeTop?: string },
+  ): Promise<{ slug: string; result: OpenverseImageResult | null }> => {
+    const slug = slugifyImageQuery(query);
+    if (imageSlugCache.has(slug)) {
+      return { slug, result: imageSlugCache.get(slug) ?? null };
+    }
+    if (madeUncachedImageCall) {
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+    }
+    const result = await fetchOpenverseImage(query, {
+      unavailableSources: unavailableImageSources,
+      repoRoot: REPO_ROOT,
+      context,
+    });
+    if (!result || result.source === "downloaded") {
+      madeUncachedImageCall = true;
+    }
+    imageSlugCache.set(slug, result);
+    return { slug, result };
+  };
+
   for (const segment of timeline.segments) {
     if (!segment.imageQuery) {
       continue;
     }
-    const slug = slugifyImageQuery(segment.imageQuery);
-    let imgResult: OpenverseImageResult | null;
-    if (imageSlugCache.has(slug)) {
-      imgResult = imageSlugCache.get(slug) ?? null;
-    } else {
-      if (madeUncachedImageCall) {
-        await new Promise((resolve) => setTimeout(resolve, 1200));
+    const context = {
+      topic: episodeTopic,
+      narration: segment.narration,
+      badgeTop: segment.visualType === "scene_3d" ? segment.props.badgeTop : undefined,
+    };
+
+    let usedQuery = segment.imageQuery;
+    let fallbackQueryUsed: string | undefined;
+    let { slug, result: imgResult } = await resolveImageQueryCached(segment.imageQuery, context);
+
+    if (!imgResult && segment.imageQueryFallback) {
+      const fbSlug = slugifyImageQuery(segment.imageQueryFallback);
+      if (fbSlug !== slug) {
+        console.log(
+          `  [Image fallback] "${segment.imageQuery}" missed — trying imageQueryFallback="${segment.imageQueryFallback}"...`,
+        );
+        const fbResolved = await resolveImageQueryCached(segment.imageQueryFallback, context);
+        if (fbResolved.result) {
+          slug = fbResolved.slug;
+          imgResult = fbResolved.result;
+          usedQuery = segment.imageQueryFallback;
+          fallbackQueryUsed = segment.imageQueryFallback;
+        }
       }
-      imgResult = await fetchOpenverseImage(segment.imageQuery, {
-        unavailableSources: unavailableImageSources,
-        repoRoot: REPO_ROOT,
-      });
-      if (!imgResult || imgResult.source === "downloaded") {
-        madeUncachedImageCall = true;
-      }
-      imageSlugCache.set(slug, imgResult);
     }
 
     if (imgResult) {
@@ -511,12 +570,15 @@ async function main(): Promise<number> {
       timelineMutated = true;
       openverseImageReport.push({
         segmentId: segment.id,
-        query: segment.imageQuery,
+        query: usedQuery,
         status: imgResult.source,
         provider: imgResult.provider,
         imageId: imgResult.id,
         title: imgResult.title,
         license: imgResult.license,
+        ...(imgResult.visionScore !== undefined ? { visionScore: imgResult.visionScore } : {}),
+        ...(imgResult.visionReason ? { visionReason: imgResult.visionReason } : {}),
+        ...(fallbackQueryUsed ? { fallbackQueryUsed } : {}),
       });
     } else {
       delete segment.imageSrc;
@@ -525,6 +587,29 @@ async function main(): Promise<number> {
         query: segment.imageQuery,
         status: "skipped_or_miss",
       });
+    }
+  }
+
+  // Post-photo camera guard: if two adjacent segments end up as 3D (including photo fallback)
+  // with identical preset & cameraMove, rotate the second segment's cameraMove deterministically.
+  const cameraMoveCycle = ["orbit_slow", "zoom_in", "pan_side"] as const;
+  for (let idx = 1; idx < timeline.segments.length; idx += 1) {
+    const prev = timeline.segments[idx - 1];
+    const curr = timeline.segments[idx];
+    if (
+      prev.visualType === "scene_3d" &&
+      curr.visualType === "scene_3d" &&
+      !prev.imageSrc &&
+      !curr.imageSrc &&
+      prev.props.preset === curr.props.preset &&
+      prev.props.cameraMove === curr.props.cameraMove
+    ) {
+      const curIdx = cameraMoveCycle.indexOf(curr.props.cameraMove);
+      curr.props.cameraMove = cameraMoveCycle[(curIdx + 1) % cameraMoveCycle.length];
+      timelineMutated = true;
+      console.log(
+        `  [guard] Diversified fallback 3D cameraMove on segment "${curr.id}" to "${curr.props.cameraMove}" (same preset "${curr.props.preset}").`,
+      );
     }
   }
 

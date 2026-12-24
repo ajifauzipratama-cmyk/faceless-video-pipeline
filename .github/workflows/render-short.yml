@@ -157,6 +157,8 @@ jobs:
           RENDER_MODE: ${{ inputs.render_mode }}
           DRY_RUN: ${{ inputs.dry_run }}
           SHOW_SAFE_ZONE: ${{ inputs.show_safe_zone }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
           PIXABAY_API_KEY: ${{ secrets.PIXABAY_API_KEY }}
         run: |
           ARGS=(--video-id "$VIDEO_ID" --mode "$RENDER_MODE")
