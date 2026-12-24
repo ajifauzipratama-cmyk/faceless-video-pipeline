@@ -69,6 +69,12 @@ const DEFAULT_THEME = "bright_explainer" as const;
 const MAX_MANIFEST_ATTEMPTS = 3;
 const RSS_TIMEOUT_MS = 10_000;
 const GEMINI_TIMEOUT_MS = 35_000;
+const GEMINI_MAX_ATTEMPTS = 5;
+const GEMINI_BACKOFF_SECS = [5, 10, 20, 40] as const;
+const GEMINI_JITTER_MAX_SECS = 2;
+const GEMINI_RETRY_AFTER_MAX_SECS = 60;
+const GEMINI_RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
+const GEMINI_FALLBACK_STATUSES = new Set([429, 503]);
 const TELEGRAM_TIMEOUT_MS = 10_000;
 const MAX_ITEMS_PER_FEED = 10;
 
@@ -118,11 +124,12 @@ function printUsage(): void {
       "  -h, --help       Show this help message",
       "",
       "Environment variables:",
-      "  GEMINI_API_KEY      (required) Gemini API key sent via x-goog-api-key header",
-      "  GEMINI_MODEL        (optional) Default: gemini-3.5-flash-lite",
-      "  AUTO_APPROVE        (optional) Set true/1/yes to enable --auto-approve",
-      "  TELEGRAM_BOT_TOKEN  (optional) Bot token for draft/autopilot summary notification",
-      "  TELEGRAM_CHAT_ID    (optional) Chat ID for draft/autopilot summary notification",
+      "  GEMINI_API_KEY         (required) Gemini API key sent via x-goog-api-key header",
+      "  GEMINI_MODEL           (optional) Default: gemini-3.5-flash-lite",
+      "  GEMINI_FALLBACK_MODEL  (optional) Fallback model tried on 429/503 after retries fail",
+      "  AUTO_APPROVE           (optional) Set true/1/yes to enable --auto-approve",
+      "  TELEGRAM_BOT_TOKEN     (optional) Bot token for draft/autopilot summary notification",
+      "  TELEGRAM_CHAT_ID       (optional) Chat ID for draft/autopilot summary notification",
     ].join("\n"),
   );
 }
@@ -310,49 +317,154 @@ function stripJsonFences(text: string): string {
   return fenced ? fenced[1].trim() : trimmed;
 }
 
+class GeminiApiError extends Error {
+  readonly status: number | null;
+
+  constructor(message: string, status: number | null) {
+    super(message);
+    this.name = "GeminiApiError";
+    this.status = status;
+  }
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function normalizeGeminiModel(model: string): string {
+  return model.trim().replace(/^models\//i, "") || DEFAULT_GEMINI_MODEL;
+}
+
+function parseRetryAfterSeconds(headerValue: string | null): number | null {
+  if (!headerValue) {
+    return null;
+  }
+  const trimmed = headerValue.trim();
+  if (!/^\d+(\.\d+)?$/.test(trimmed)) {
+    return null;
+  }
+  const seconds = Number.parseFloat(trimmed);
+  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > GEMINI_RETRY_AFTER_MAX_SECS) {
+    return null;
+  }
+  return seconds;
+}
+
+function computeGeminiRetryDelaySec(attempt: number, retryAfterHeader: string | null): number {
+  const retryAfterSec = parseRetryAfterSeconds(retryAfterHeader);
+  if (retryAfterSec !== null) {
+    return retryAfterSec;
+  }
+  const baseSec = GEMINI_BACKOFF_SECS[Math.min(attempt - 1, GEMINI_BACKOFF_SECS.length - 1)];
+  return baseSec + Math.random() * GEMINI_JITTER_MAX_SECS;
+}
+
+async function fetchGeminiResponseWithRetry(
+  model: string,
+  payloadJson: string,
+  apiKey: string,
+): Promise<Response> {
+  const normalizedModel = normalizeGeminiModel(model);
+  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(normalizedModel)}:generateContent`;
+
+  for (let attempt = 1; attempt <= GEMINI_MAX_ATTEMPTS; attempt += 1) {
+    let response: Response;
+    try {
+      response = await fetch(endpoint, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: payloadJson,
+        signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
+      });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const networkErr = new GeminiApiError(
+        `Gemini API request failed (model=${normalizedModel}): ${msg}`,
+        null,
+      );
+      if (attempt < GEMINI_MAX_ATTEMPTS) {
+        const delaySec = computeGeminiRetryDelaySec(attempt, null);
+        console.warn(
+          `[Gemini retry ${attempt}/${GEMINI_MAX_ATTEMPTS}] network/timeout (${msg}, model=${normalizedModel}), waiting ${delaySec.toFixed(1)}s...`,
+        );
+        await sleep(delaySec * 1000);
+        continue;
+      }
+      throw networkErr;
+    }
+
+    if (response.ok) {
+      return response;
+    }
+
+    const bodyText = await response.text().catch(() => "");
+    const safeSnippet = bodyText.slice(0, 300).replace(/\s+/g, " ").trim();
+    const httpErr = new GeminiApiError(
+      `Gemini API returned HTTP ${response.status} (model=${normalizedModel})${safeSnippet ? `: ${safeSnippet}` : ""}`,
+      response.status,
+    );
+
+    if (!GEMINI_RETRYABLE_STATUSES.has(response.status) || attempt >= GEMINI_MAX_ATTEMPTS) {
+      throw httpErr;
+    }
+
+    const delaySec = computeGeminiRetryDelaySec(attempt, response.headers.get("retry-after"));
+    console.warn(
+      `[Gemini retry ${attempt}/${GEMINI_MAX_ATTEMPTS}] HTTP ${response.status} (model=${normalizedModel}), waiting ${delaySec.toFixed(1)}s...`,
+    );
+    await sleep(delaySec * 1000);
+  }
+
+  throw new GeminiApiError(`Gemini API exhausted ${GEMINI_MAX_ATTEMPTS} attempts (model=${normalizedModel})`, null);
+}
+
 async function callGeminiJson<T>(
   prompt: string,
   systemInstruction: string,
   apiKey: string,
   model: string,
 ): Promise<{ parsed: T; rawText: string }> {
-  const normalizedModel = model.trim().replace(/^models\//i, "") || DEFAULT_GEMINI_MODEL;
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(normalizedModel)}:generateContent`;
+  const primaryModel = normalizeGeminiModel(model);
+  const payloadJson = JSON.stringify({
+    systemInstruction: {
+      parts: [{ text: systemInstruction }],
+    },
+    contents: [
+      {
+        role: "user",
+        parts: [{ text: prompt }],
+      },
+    ],
+    generationConfig: {
+      responseMimeType: "application/json",
+      temperature: 0.7,
+    },
+  });
 
   let response: Response;
   try {
-    response = await fetch(endpoint, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey,
-      },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: systemInstruction }],
-        },
-        contents: [
-          {
-            role: "user",
-            parts: [{ text: prompt }],
-          },
-        ],
-        generationConfig: {
-          responseMimeType: "application/json",
-          temperature: 0.7,
-        },
-      }),
-      signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
-    });
+    response = await fetchGeminiResponseWithRetry(primaryModel, payloadJson, apiKey);
   } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    throw new Error(`Gemini API request failed: ${msg}`);
-  }
+    const rawFallback = process.env.GEMINI_FALLBACK_MODEL?.trim() ?? "";
+    const fallbackModel = rawFallback ? normalizeGeminiModel(rawFallback) : "";
+    const canFallback =
+      err instanceof GeminiApiError &&
+      err.status !== null &&
+      GEMINI_FALLBACK_STATUSES.has(err.status) &&
+      fallbackModel.length > 0 &&
+      fallbackModel !== primaryModel;
 
-  if (!response.ok) {
-    const bodyText = await response.text().catch(() => "");
-    const safeSnippet = bodyText.slice(0, 300).replace(/\s+/g, " ").trim();
-    throw new Error(`Gemini API returned HTTP ${response.status}${safeSnippet ? `: ${safeSnippet}` : ""}`);
+    if (!canFallback) {
+      throw err;
+    }
+
+    console.warn(
+      `[Gemini fallback] Primary model "${primaryModel}" failed with HTTP ${err.status}; retrying with GEMINI_FALLBACK_MODEL="${fallbackModel}"...`,
+    );
+    response = await fetchGeminiResponseWithRetry(fallbackModel, payloadJson, apiKey);
   }
 
   const data = (await response.json()) as {
