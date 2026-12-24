@@ -27,14 +27,75 @@ export type RunCriticInput = {
   brief: Brief;
   draftManifest: unknown;
   catalog: PresetsCatalog;
+  validationErrors?: string[];
   apiKey: string;
   model: string;
 };
+
+type MaxPresetRun = {
+  preset: string;
+  length: number;
+  segmentId?: string;
+};
+
+function findMaxConsecutivePresetRun(draftManifest: unknown): MaxPresetRun {
+  if (!draftManifest || typeof draftManifest !== "object" || Array.isArray(draftManifest)) {
+    return { preset: "", length: 0 };
+  }
+  const obj = draftManifest as Record<string, unknown>;
+  const segments = Array.isArray(obj.segments) ? obj.segments : [];
+
+  let curPreset = "";
+  let curLength = 0;
+  let maxPreset = "";
+  let maxLength = 0;
+  let maxSegmentId: string | undefined;
+
+  for (const seg of segments) {
+    if (!seg || typeof seg !== "object" || Array.isArray(seg)) {
+      curPreset = "";
+      curLength = 0;
+      continue;
+    }
+    const segObj = seg as Record<string, unknown>;
+    if (segObj.visualType !== "scene_3d") {
+      curPreset = "";
+      curLength = 0;
+      continue;
+    }
+    const props =
+      segObj.props && typeof segObj.props === "object" && !Array.isArray(segObj.props)
+        ? (segObj.props as Record<string, unknown>)
+        : null;
+    const preset = props && typeof props.preset === "string" ? props.preset : "";
+    if (!preset) {
+      curPreset = "";
+      curLength = 0;
+      continue;
+    }
+
+    if (preset === curPreset) {
+      curLength += 1;
+    } else {
+      curPreset = preset;
+      curLength = 1;
+    }
+
+    if (curLength > maxLength) {
+      maxLength = curLength;
+      maxPreset = curPreset;
+      maxSegmentId = typeof segObj.id === "string" && segObj.id.trim() ? segObj.id.trim() : undefined;
+    }
+  }
+
+  return { preset: maxPreset, length: maxLength, segmentId: maxSegmentId };
+}
 
 function buildCriticPrompt(
   brief: Brief,
   draftManifest: unknown,
   catalog: PresetsCatalog,
+  validationErrors?: string[],
 ): string {
   const catalogFacts = catalog.presets.map((p) => ({
     id: p.id,
@@ -43,10 +104,19 @@ function buildCriticPrompt(
     supportedProps: p.supportedProps,
   }));
 
+  const validationSection =
+    validationErrors && validationErrors.length > 0
+      ? [
+          "",
+          "PROGRAMMATIC VALIDATION ERRORS ALREADY DETECTED:",
+          ...validationErrors.map((err) => `- ${err}`),
+        ].join("\n")
+      : "";
+
   return [
     "You are a strict automotive engineering reviewer auditing a draft 3D explainer Shorts manifest before rendering.",
     "",
-    "TOPIC BRIEF:",
+    `TOPIC BRIEF (targetPresets count = ${brief.targetPresets.length}):`,
     JSON.stringify(brief, null, 2),
     "",
     "VERIFIED 3D PRESET PHYSICAL FACTS:",
@@ -54,6 +124,7 @@ function buildCriticPrompt(
     "",
     "DRAFT MANIFEST TO REVIEW:",
     JSON.stringify(draftManifest, null, 2),
+    validationSection,
     "",
     "EVALUATE OBJECTIVELY ACROSS 4 CRITERIA:",
     "(a) Automotive physics & mechanics accuracy: Are all cause-and-effect claims scientifically correct?",
@@ -61,8 +132,15 @@ function buildCriticPrompt(
     "(c) UI label direction vs narration: Do badgeTop, calloutLabel, and badgeBottom accurately match the narrated mechanical direction (e.g., small gear driving large gear MUST be SPEED REDUCTION / TORQUE MULTIPLIER, NEVER SPEED MULTIPLIER or TRIPLE RPM)?",
     "(d) Narrative flow & preset transitions: Does the story progress logically from hook to CTA, and is every preset choice relevant to what is being narrated (no jarring/forced jumps to unrelated presets)?",
     "",
+    "STRICT SCORING & APPROVAL PROHIBITIONS:",
+    "- You are FORBIDDEN from giving score 10/10 OR approved: true if ANY of the following occur:",
+    "  1. On a topic with >= 2 targetPresets, 4 or more consecutive segments use the same preset (mark severity: \"critical\", approved: false, score <= 6).",
+    "  2. Any preset transition feels forced or unrelated to what the segment narrates (mark severity: \"critical\", approved: false, score <= 7).",
+    "  3. Narration is overly repetitive across segments, repeating the same idea without advancing the explanation (mark severity: \"critical\" if multiple segments stall, otherwise at least severity: \"minor\" and score <= 8).",
+    "- NEVER give 10/10 if issues is non-empty. Reserve 10/10 strictly for flawless, crisp, non-repetitive scripts with zero issues.",
+    "",
     "SEVERITY RULES:",
-    "- Use severity \"critical\" ONLY for factual/physics errors, contradictions with physicalFacts, backwards/misleading UI labels, or completely irrelevant preset choices.",
+    "- Use severity \"critical\" for factual/physics errors, contradictions with physicalFacts, backwards/misleading UI labels, 4+ consecutive identical presets on a multi-preset topic, forced/irrelevant preset jumps, or severely repetitive narration.",
     "- Use severity \"minor\" for small phrasing, pacing, or polish suggestions.",
     "- Set approved to false IF AND ONLY IF there is at least one \"critical\" issue.",
     "- Score from 1 to 10 (integer or 0.5 step; 9–10 = accurate and ready to ship, <= 7 if critical issues exist).",
@@ -87,56 +165,79 @@ function buildCriticPrompt(
   ].join("\n");
 }
 
-function normalizeCriticResponse(raw: unknown): unknown {
+function normalizeCriticResponse(
+  raw: unknown,
+  brief: Brief,
+  draftManifest: unknown,
+): unknown {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     return raw;
   }
   const obj = raw as Record<string, unknown>;
   const rawIssues = Array.isArray(obj.issues) ? obj.issues : [];
-  const normalizedIssues = rawIssues.map((item) => {
-    if (!item || typeof item !== "object" || Array.isArray(item)) {
-      return item;
-    }
-    const issueObj = { ...(item as Record<string, unknown>) };
-    if (issueObj.segmentId === null || issueObj.segmentId === "") {
-      delete issueObj.segmentId;
-    }
-    return issueObj;
-  });
+  const normalizedIssues: Array<Record<string, unknown>> = rawIssues
+    .filter((item): item is Record<string, unknown> => Boolean(item && typeof item === "object" && !Array.isArray(item)))
+    .map((item) => {
+      const issueObj = { ...item };
+      if (issueObj.segmentId === null || issueObj.segmentId === "") {
+        delete issueObj.segmentId;
+      }
+      return issueObj;
+    });
 
-  const hasCritical = normalizedIssues.some(
-    (item) =>
-      item &&
-      typeof item === "object" &&
-      (item as Record<string, unknown>).severity === "critical",
-  );
+  let score = typeof obj.score === "number" && Number.isFinite(obj.score) ? obj.score : 5;
+  score = Math.max(1, Math.min(10, score));
 
-  const rawScore = typeof obj.score === "number" && Number.isFinite(obj.score) ? obj.score : 5;
-  const clampedScore = Math.max(1, Math.min(10, rawScore));
+  // Safety net: forbid approved:true or high scores when >=4 consecutive identical presets appear on multi-preset topics.
+  const maxRun = findMaxConsecutivePresetRun(draftManifest);
+  if (brief.targetPresets.length >= 2 && maxRun.length >= 4) {
+    const alreadyFlagged = normalizedIssues.some(
+      (issue) =>
+        issue.severity === "critical" &&
+        typeof issue.problem === "string" &&
+        /consecutive|repeat|same preset/i.test(issue.problem),
+    );
+    if (!alreadyFlagged) {
+      normalizedIssues.push({
+        ...(maxRun.segmentId ? { segmentId: maxRun.segmentId } : {}),
+        severity: "critical",
+        problem: `${maxRun.length} consecutive segments use the same preset "${maxRun.preset}" on a multi-preset topic.`,
+        fix: "Alternate to another relevant preset from brief.targetPresets so at most 2-3 consecutive segments share one preset.",
+      });
+    }
+    score = Math.min(score, 6);
+  }
+
+  const hasCritical = normalizedIssues.some((issue) => issue.severity === "critical");
+  if (hasCritical) {
+    score = Math.min(score, 7);
+  } else if (normalizedIssues.length > 0 && score >= 10) {
+    score = 9;
+  }
 
   // Enforce consistency: approved is false iff there is at least one critical issue.
   return {
     approved: !hasCritical,
-    score: clampedScore,
+    score,
     issues: normalizedIssues,
   };
 }
 
 export async function runCriticAgent(input: RunCriticInput): Promise<CriticReview> {
-  const { brief, draftManifest, catalog, apiKey, model } = input;
-  const prompt = buildCriticPrompt(brief, draftManifest, catalog);
+  const { brief, draftManifest, catalog, validationErrors, apiKey, model } = input;
+  const prompt = buildCriticPrompt(brief, draftManifest, catalog, validationErrors);
 
   const result = await callGeminiJson<unknown>({
     agentName: "critic",
     prompt,
     systemInstruction:
-      "You are an objective technical automotive critic. Check mechanics, preset physicalFacts, UI label accuracy, and narrative flow. Return ONLY valid JSON matching the requested schema.",
+      "You are an objective technical automotive critic. Check mechanics, preset physicalFacts, UI label accuracy, preset transitions, and repetition. Never inflate scores. Return ONLY valid JSON matching the requested schema.",
     apiKey,
     model,
     temperature: 0.25,
   });
 
-  const normalized = normalizeCriticResponse(result.parsed);
+  const normalized = normalizeCriticResponse(result.parsed, brief, draftManifest);
   const parsed = criticReviewSchema.safeParse(normalized);
   if (!parsed.success) {
     throw new Error(

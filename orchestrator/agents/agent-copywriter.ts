@@ -34,9 +34,13 @@ export const metadataSchema = z
 
 export type VideoMetadata = z.infer<typeof metadataSchema>;
 
+export type ValidateManifestOptions = {
+  allowSinglePreset?: boolean;
+};
+
 export type ManifestValidationResult =
-  | { ok: true; manifest: Manifest }
-  | { ok: false; errors: string[] };
+  | { ok: true; manifest: Manifest; warnings: string[] }
+  | { ok: false; errors: string[]; warnings: string[] };
 
 export type CopywriterRevisionFeedback = {
   criticIssues?: CriticIssue[];
@@ -121,7 +125,9 @@ export function validateAndGuardManifest(
   candidate: unknown,
   expectedVideoId: string,
   allowedPresets: Set<string>,
+  options?: ValidateManifestOptions,
 ): ManifestValidationResult {
+  const allowSinglePreset = options?.allowSinglePreset ?? false;
   const parsed = manifestSchema.safeParse(candidate);
   if (!parsed.success) {
     return {
@@ -130,11 +136,13 @@ export function validateAndGuardManifest(
         const fieldPath = issue.path.length > 0 ? issue.path.join(".") : "(root)";
         return `[schema] ${fieldPath}: ${issue.message}`;
       }),
+      warnings: [],
     };
   }
 
   const manifest = parsed.data;
   const errors: string[] = [];
+  const warnings: string[] = [];
 
   if (manifest.videoId !== expectedVideoId) {
     errors.push(`videoId must be "${expectedVideoId}", got "${manifest.videoId}".`);
@@ -227,9 +235,15 @@ export function validateAndGuardManifest(
         );
       }
       if (runLength === 4) {
-        errors.push(
-          `Too many consecutive segments (${runStartIdx}..${idx}) use the same preset "${seg.props.preset}". Vary presets or keep consecutive identical presets <= 3.`,
-        );
+        if (allowSinglePreset) {
+          const warnMsg = `Segments ${runStartIdx}..${idx} reuse "${seg.props.preset}" (allowed for single-preset brief; cameraMove diversified).`;
+          warnings.push(warnMsg);
+          console.log(`  [guard:warn] ${warnMsg}`);
+        } else {
+          errors.push(
+            `Too many consecutive segments (${runStartIdx}..${idx}) use the same preset "${seg.props.preset}". Vary presets or keep consecutive identical presets <= 3.`,
+          );
+        }
       }
     } else {
       runPreset = seg.props.preset;
@@ -268,10 +282,10 @@ export function validateAndGuardManifest(
   }
 
   if (errors.length > 0) {
-    return { ok: false, errors };
+    return { ok: false, errors, warnings };
   }
 
-  return { ok: true, manifest };
+  return { ok: true, manifest, warnings };
 }
 
 function buildCopywriterPrompt(
@@ -279,6 +293,11 @@ function buildCopywriterPrompt(
   catalog: PresetsCatalog,
   revisionFeedback?: CopywriterRevisionFeedback,
 ): string {
+  const isSinglePreset = brief.targetPresets.length === 1;
+  const varietyRule = isSinglePreset
+    ? `- This brief targets a single preset ("${brief.targetPresets[0]}"), so reusing it across consecutive segments is allowed. Keep visuals dynamic by varying cameraMove (orbit_slow | zoom_in | pan_side), cutaway/focusSide/speedMode/boosted, and labels across every segment.`
+    : `- Use at least 2 distinct presets from brief.targetPresets (${brief.targetPresets.join(", ")}). Aim for at most 2 consecutive segments with the same preset (hard maximum 3 consecutive; 4+ consecutive identical presets will be REJECTED). Never force an irrelevant preset just for variety.`;
+
   const feedbackLines: string[] = [];
   if (revisionFeedback) {
     if (revisionFeedback.criticIssues && revisionFeedback.criticIssues.length > 0) {
@@ -351,7 +370,7 @@ function buildCopywriterPrompt(
     "- Technical labels (badgeTop, calloutLabel, badgeBottom) MUST match the exact mechanical direction narrated (e.g., small 8-tooth gear driving large 24-tooth gear is \"SPEED REDUCTION\" / \"TORQUE MULTIPLIER\", NEVER \"SPEED MULTIPLIER\" or \"TRIPLE RPM\").",
     "",
     "VISUAL VARIETY & SFX RULES:",
-    "- Avoid repeating the same preset more than 2 consecutive segments (hard maximum 3 consecutive ONLY if the topic truly requires it; 4+ consecutive identical presets will be rejected). Never force an irrelevant preset just for variety.",
+    varietyRule,
     "- Whenever 2 or more consecutive segments share the same preset, you MUST assign a different cameraMove (orbit_slow | zoom_in | pan_side) to each consecutive segment.",
     "- Optional segment-level \"sfxQuery\" (1–3 simple lowercase English words, max 40 chars, e.g. \"engine rev\", \"car engine\", \"air hiss\", \"metal click\", \"gear shift\", \"turbo whistle\"): include on AT MOST 3–4 key segments per video (NOT every segment, to keep audio clean).",
     "",
@@ -418,7 +437,9 @@ export async function runCopywriterAgent(
   const rawManifest = envelope.manifest;
   const rawMetadata = envelope.metadata;
 
-  const manifestCheck = validateAndGuardManifest(rawManifest, brief.videoId, allowedPresets);
+  const manifestCheck = validateAndGuardManifest(rawManifest, brief.videoId, allowedPresets, {
+    allowSinglePreset: brief.targetPresets.length === 1,
+  });
   const normalizedMetadata = normalizeMetadataCandidate(rawMetadata);
   const metadataCheck = metadataSchema.safeParse(normalizedMetadata);
 

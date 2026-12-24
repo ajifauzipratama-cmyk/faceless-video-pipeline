@@ -47,6 +47,8 @@ const ID_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
 const RSS_TIMEOUT_MS = 10_000;
 const TELEGRAM_TIMEOUT_MS = 10_000;
 const MAX_ITEMS_PER_FEED = 10;
+const MAX_PROGRAMMATIC_REVISIONS = 2;
+const MAX_EDITORIAL_REVISIONS = 1;
 
 const RSS_FEEDS: RssFeedConfig[] = [
   { name: "Jalopnik", url: "https://jalopnik.com/rss" },
@@ -519,6 +521,15 @@ async function generateOneEpisode(
   const criticReviewPath = path.join(runDir, "critic-review.json");
   const manifestPath = path.join(runDir, "manifest.json");
 
+  const allowSinglePreset = brief.targetPresets.length === 1;
+  const collectValidationErrors = (
+    manifestCheck: ManifestValidationResult,
+    metadataCheck: ReturnType<typeof metadataSchema.safeParse>,
+  ): string[] => [
+    ...(manifestCheck.ok ? [] : manifestCheck.errors),
+    ...collectMetadataErrors(metadataCheck),
+  ];
+
   // ---------------------------------------------------------------------------
   // Stage 2/3: Copywriter (produces draft-manifest.json & metadata.json)
   // ---------------------------------------------------------------------------
@@ -526,6 +537,20 @@ async function generateOneEpisode(
   let currentRawMetadata: unknown;
   let currentManifestCheck: ManifestValidationResult;
   let currentMetadataCheck: ReturnType<typeof metadataSchema.safeParse>;
+
+  const persistDraftFiles = (): void => {
+    if (options.dryRun) {
+      return;
+    }
+    if (currentRawManifest && typeof currentRawManifest === "object") {
+      writeJsonFile(draftManifestPath, currentRawManifest);
+      console.log(`  ✔ Saved ${path.relative(REPO_ROOT, draftManifestPath)}`);
+    }
+    if (currentMetadataCheck.success) {
+      writeJsonFile(metadataPath, currentMetadataCheck.data);
+      console.log(`  ✔ Saved ${path.relative(REPO_ROOT, metadataPath)}`);
+    }
+  };
 
   if (options.resumeVideoId && existsSync(draftManifestPath) && existsSync(metadataPath)) {
     currentRawManifest = readJsonFile<unknown>(draftManifestPath);
@@ -535,6 +560,7 @@ async function generateOneEpisode(
       currentRawManifest,
       brief.videoId,
       allowedPresets,
+      { allowSinglePreset },
     );
     currentMetadataCheck = metadataSchema.safeParse(currentRawMetadata);
     console.log(
@@ -557,29 +583,71 @@ async function generateOneEpisode(
       : draftResult.rawMetadata;
     currentManifestCheck = draftResult.manifestCheck;
     currentMetadataCheck = draftResult.metadataCheck;
+    persistDraftFiles();
+  }
 
-    if (!options.dryRun) {
-      if (currentRawManifest && typeof currentRawManifest === "object") {
-        writeJsonFile(draftManifestPath, currentRawManifest);
-        console.log(`  ✔ Wrote ${path.relative(REPO_ROOT, draftManifestPath)}`);
-      }
-      if (currentMetadataCheck.success) {
-        writeJsonFile(metadataPath, currentMetadataCheck.data);
-        console.log(`  ✔ Wrote ${path.relative(REPO_ROOT, metadataPath)}`);
-      }
+  for (const warning of currentManifestCheck.warnings) {
+    console.warn(`  ⚠ ${warning}`);
+  }
+
+  // Run programmatic validation & repairs BEFORE calling Critic (max 2 programmatic revisions).
+  let programmaticRevisionsUsed = 0;
+  let validationErrors = collectValidationErrors(currentManifestCheck, currentMetadataCheck);
+
+  while (validationErrors.length > 0 && programmaticRevisionsUsed < MAX_PROGRAMMATIC_REVISIONS) {
+    programmaticRevisionsUsed += 1;
+    console.log(
+      `  [Programmatic Revision ${programmaticRevisionsUsed}/${MAX_PROGRAMMATIC_REVISIONS}] Fixing ${validationErrors.length} validation error(s) before Critic...`,
+    );
+    for (const err of validationErrors) {
+      console.log(`    - ${err}`);
     }
+
+    const fixResult = await runCopywriterAgent({
+      brief,
+      catalog,
+      allowedPresets,
+      apiKey,
+      model,
+      revisionFeedback: {
+        validationErrors,
+        previousDraft: {
+          manifest: currentRawManifest,
+          metadata: currentRawMetadata,
+        },
+      },
+    });
+
+    currentRawManifest = fixResult.manifestCheck.ok
+      ? fixResult.manifestCheck.manifest
+      : fixResult.rawManifest;
+    currentRawMetadata = fixResult.metadataCheck.success
+      ? fixResult.metadataCheck.data
+      : fixResult.rawMetadata;
+    currentManifestCheck = fixResult.manifestCheck;
+    currentMetadataCheck = fixResult.metadataCheck;
+    persistDraftFiles();
+
+    validationErrors = collectValidationErrors(currentManifestCheck, currentMetadataCheck);
+  }
+
+  if (validationErrors.length > 0 || !currentManifestCheck.ok || !currentMetadataCheck.success) {
+    console.error(
+      `✖ Programmatic validation still failed for "${brief.videoId}" after ${programmaticRevisionsUsed} revision(s); aborting before Critic. Final manifest.json was NOT written.`,
+    );
+    for (const err of validationErrors) {
+      console.error(`    - ${err}`);
+    }
+    return { ok: false };
   }
 
   // ---------------------------------------------------------------------------
-  // Stage 3/3: Critic Review (produces critic-review.json)
+  // Stage 3/3: Critic Review (receives programmatically validated draft)
   // ---------------------------------------------------------------------------
   console.log("  [3/3 Critic] Auditing accuracy, physicalFacts, labels, and flow...");
-  const manifestForCritic = currentManifestCheck.ok
-    ? currentManifestCheck.manifest
-    : currentRawManifest;
   const criticReview = await runCriticAgent({
     brief,
-    draftManifest: manifestForCritic,
+    draftManifest: currentManifestCheck.manifest,
     catalog,
     apiKey,
     model,
@@ -602,24 +670,14 @@ async function generateOneEpisode(
   }
 
   // ---------------------------------------------------------------------------
-  // Optional single revision pass (at most 1 re-call to Copywriter)
+  // Optional editorial revision pass (at most 1 re-call for Critic issues)
   // ---------------------------------------------------------------------------
-  const initialValidationErrors = [
-    ...(currentManifestCheck.ok ? [] : currentManifestCheck.errors),
-    ...collectMetadataErrors(currentMetadataCheck),
-  ];
-
   let revised = false;
-  if (!criticReview.approved || initialValidationErrors.length > 0) {
+  if (!criticReview.approved && MAX_EDITORIAL_REVISIONS > 0) {
     revised = true;
-    const reasons: string[] = [];
-    if (!criticReview.approved) {
-      reasons.push(`${criticalCount} critical critic issue(s)`);
-    }
-    if (initialValidationErrors.length > 0) {
-      reasons.push(`${initialValidationErrors.length} validation error(s)`);
-    }
-    console.log(`  [Revision 1/1] Re-running Copywriter to fix ${reasons.join(" and ")}...`);
+    console.log(
+      `  [Editorial Revision 1/${MAX_EDITORIAL_REVISIONS}] Re-running Copywriter to fix ${criticalCount} critical Critic issue(s)...`,
+    );
 
     const revisedResult = await runCopywriterAgent({
       brief,
@@ -629,7 +687,6 @@ async function generateOneEpisode(
       model,
       revisionFeedback: {
         criticIssues: criticReview.issues,
-        validationErrors: initialValidationErrors,
         previousDraft: {
           manifest: currentRawManifest,
           metadata: currentRawMetadata,
@@ -645,16 +702,45 @@ async function generateOneEpisode(
       : revisedResult.rawMetadata;
     currentManifestCheck = revisedResult.manifestCheck;
     currentMetadataCheck = revisedResult.metadataCheck;
+    persistDraftFiles();
 
-    if (!options.dryRun) {
-      if (currentRawManifest && typeof currentRawManifest === "object") {
-        writeJsonFile(draftManifestPath, currentRawManifest);
-        console.log(`  ✔ Updated ${path.relative(REPO_ROOT, draftManifestPath)}`);
+    // If the editorial rewrite introduced programmatic errors, spend remaining programmatic budget.
+    validationErrors = collectValidationErrors(currentManifestCheck, currentMetadataCheck);
+    while (validationErrors.length > 0 && programmaticRevisionsUsed < MAX_PROGRAMMATIC_REVISIONS) {
+      programmaticRevisionsUsed += 1;
+      console.log(
+        `  [Programmatic Revision ${programmaticRevisionsUsed}/${MAX_PROGRAMMATIC_REVISIONS}] Repairing ${validationErrors.length} error(s) introduced by editorial rewrite...`,
+      );
+      for (const err of validationErrors) {
+        console.log(`    - ${err}`);
       }
-      if (currentMetadataCheck.success) {
-        writeJsonFile(metadataPath, currentMetadataCheck.data);
-        console.log(`  ✔ Updated ${path.relative(REPO_ROOT, metadataPath)}`);
-      }
+
+      const repairResult = await runCopywriterAgent({
+        brief,
+        catalog,
+        allowedPresets,
+        apiKey,
+        model,
+        revisionFeedback: {
+          validationErrors,
+          previousDraft: {
+            manifest: currentRawManifest,
+            metadata: currentRawMetadata,
+          },
+        },
+      });
+
+      currentRawManifest = repairResult.manifestCheck.ok
+        ? repairResult.manifestCheck.manifest
+        : repairResult.rawManifest;
+      currentRawMetadata = repairResult.metadataCheck.success
+        ? repairResult.metadataCheck.data
+        : repairResult.rawMetadata;
+      currentManifestCheck = repairResult.manifestCheck;
+      currentMetadataCheck = repairResult.metadataCheck;
+      persistDraftFiles();
+
+      validationErrors = collectValidationErrors(currentManifestCheck, currentMetadataCheck);
     }
   }
 
@@ -662,14 +748,13 @@ async function generateOneEpisode(
   // Final validation & Stage 5A programmatic guards
   // ---------------------------------------------------------------------------
   const finalManifestCheck = currentManifestCheck.ok
-    ? validateAndGuardManifest(currentManifestCheck.manifest, brief.videoId, allowedPresets)
+    ? validateAndGuardManifest(currentManifestCheck.manifest, brief.videoId, allowedPresets, {
+        allowSinglePreset,
+      })
     : currentManifestCheck;
   const finalMetadataCheck = currentMetadataCheck;
 
-  const finalErrors = [
-    ...(finalManifestCheck.ok ? [] : finalManifestCheck.errors),
-    ...collectMetadataErrors(finalMetadataCheck),
-  ];
+  const finalErrors = collectValidationErrors(finalManifestCheck, finalMetadataCheck);
 
   if (finalErrors.length > 0 || !finalManifestCheck.ok || !finalMetadataCheck.success) {
     console.error(
