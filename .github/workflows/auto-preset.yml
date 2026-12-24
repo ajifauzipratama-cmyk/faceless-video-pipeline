@@ -1,0 +1,211 @@
+name: Auto Preset Factory (Stage 5B)
+
+on:
+  workflow_dispatch:
+    inputs:
+      component:
+        description: "Optional forced 3D component name (e.g. disc_brake, camshaft)"
+        required: false
+        type: string
+        default: ""
+      dry_run:
+        description: "Select candidate and print plan without generating code or opening PR"
+        required: false
+        type: boolean
+        default: false
+  schedule:
+    # Weekly on Sunday 02:00 UTC (09:00 WIB)
+    - cron: "0 2 * * 0"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: auto-preset-factory
+  cancel-in-progress: false
+
+jobs:
+  preset-factory:
+    name: Generate & Preview 3D Preset
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+
+      - name: Install FFmpeg and headless browser dependencies
+        run: |
+          sudo apt-get update
+          PKGS=(
+            ffmpeg
+            libnss3
+            libdbus-1-3
+            libgbm1
+            libxrandr2
+            libxkbcommon0
+            libxfixes3
+            libxcomposite1
+            libxdamage1
+            libpango-1.0-0
+            libcairo2
+          )
+          for base in libatk1.0-0 libatk-bridge2.0-0 libcups2 libasound2; do
+            if apt-cache show "${base}t64" >/dev/null 2>&1; then
+              PKGS+=("${base}t64")
+            else
+              PKGS+=("${base}")
+            fi
+          done
+          sudo apt-get install -y --no-install-recommends "${PKGS[@]}"
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Cache Remotion headless browser
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.remotion
+          key: ${{ runner.os }}-remotion-browser-${{ hashFiles('package-lock.json') }}
+
+      - name: Ensure Remotion browser
+        run: npx remotion browser ensure
+
+      - name: Create feature branch
+        if: ${{ inputs.dry_run != true }}
+        env:
+          BRANCH_NAME: feat/preset-factory-${{ github.run_id }}
+        run: |
+          git checkout -b "$BRANCH_NAME"
+
+      - name: Run Auto-Preset Factory
+        id: factory
+        env:
+          COMPONENT_INPUT: ${{ inputs.component }}
+          DRY_RUN: ${{ inputs.dry_run }}
+          PRESET_PR_BRANCH: feat/preset-factory-${{ github.run_id }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
+          GEMINI_CODE_MODEL: ${{ vars.GEMINI_CODE_MODEL || '' }}
+        run: |
+          ARGS=()
+          if [ -n "$COMPONENT_INPUT" ]; then
+            ARGS+=(--component "$COMPONENT_INPUT")
+          fi
+          if [ "$DRY_RUN" = "true" ]; then
+            ARGS+=(--dry-run)
+          fi
+          npx tsx orchestrator/auto-preset.ts "${ARGS[@]}"
+
+      - name: Upload preview artifact
+        if: ${{ inputs.dry_run != true && steps.factory.outputs.created == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: preset-preview-${{ steps.factory.outputs.slug }}
+          path: ${{ steps.factory.outputs.preview_dir }}/
+          retention-days: 14
+          if-no-files-found: warn
+
+      - name: Commit, push branch, and open Pull Request
+        id: pr
+        if: ${{ inputs.dry_run != true && steps.factory.outputs.created == 'true' }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BRANCH_NAME: feat/preset-factory-${{ github.run_id }}
+          SLUG: ${{ steps.factory.outputs.slug }}
+          VISION_SCORE: ${{ steps.factory.outputs.vision_score }}
+          RESULT_PATH: ${{ steps.factory.outputs.result_path }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add src/ runs/preset-factory-history.json
+          TITLE="feat(3d): add ${SLUG} preset (Vision QA ${VISION_SCORE}/10)"
+          git commit -m "$TITLE"
+          git push -u origin "$BRANCH_NAME"
+
+          node -e '
+            const fs = require("node:fs");
+            const data = JSON.parse(fs.readFileSync(process.env.RESULT_PATH, "utf8"));
+            const facts = (data.physicalFacts || []).map((f) => `- ${f}`).join("\n");
+            const defects = (data.defects || []).length > 0
+              ? data.defects.map((d) => `- ${d}`).join("\n")
+              : "- None reported";
+            const body = [
+              `## Auto-Preset Factory: \`${data.slug}\` (\`${data.component}\`)`,
+              "",
+              `- **Component File:** \`${data.componentFile}\``,
+              `- **Vision QA Score:** **${data.visionScore}/10**`,
+              `- **Summary:** ${data.summary}`,
+              "",
+              "### Physical Facts",
+              facts,
+              "",
+              "### Vision QA Defects",
+              defects,
+              "",
+              "### Review & Merge",
+              "Preview image is attached to the Telegram alert and uploaded as a workflow artifact.",
+              "Click **Merge pull request** only after visually verifying the 3D preview (no auto-merge).",
+            ].join("\n");
+            fs.writeFileSync("/tmp/preset_pr_body.md", body + "\n", "utf8");
+          '
+
+          PR_URL="$(gh pr create --base main --head "$BRANCH_NAME" --title "$TITLE" --body-file /tmp/preset_pr_body.md)"
+          echo "pr_url=${PR_URL}" >> "$GITHUB_OUTPUT"
+          echo "Opened PR: ${PR_URL}"
+
+      - name: Send preview photo to Telegram
+        if: ${{ inputs.dry_run != true && steps.factory.outputs.created == 'true' }}
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          PREVIEW_PATH: ${{ steps.factory.outputs.preview_path }}
+          RESULT_PATH: ${{ steps.factory.outputs.result_path }}
+          PR_URL: ${{ steps.pr.outputs.pr_url }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "Telegram secrets not configured — skipping notification."
+            exit 0
+          fi
+
+          CAPTION="$(node -e '
+            const fs = require("node:fs");
+            const data = JSON.parse(fs.readFileSync(process.env.RESULT_PATH, "utf8"));
+            const lines = [
+              `🧩 New 3D Preset PR: ${data.label || data.slug} (${data.slug})`,
+              `Vision QA: ${data.visionScore}/10`,
+              `${data.summary}`,
+              `PR: ${process.env.PR_URL || "(unavailable)"}`,
+            ];
+            process.stdout.write(lines.join("\n").slice(0, 1000));
+          ')"
+
+          if [ -f "$PREVIEW_PATH" ]; then
+            if curl -sS --fail-with-body --max-time 60 \
+              -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendPhoto" \
+              -F "chat_id=${TELEGRAM_CHAT_ID}" \
+              -F "photo=@${PREVIEW_PATH}" \
+              -F "caption=${CAPTION}" >/dev/null 2>&1; then
+              echo "Telegram sendPhoto succeeded."
+              exit 0
+            else
+              echo "⚠ Telegram sendPhoto failed — falling back to sendMessage."
+            fi
+          fi
+
+          curl -sS --fail-with-body --max-time 20 \
+            -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=${CAPTION}" \
+            --data-urlencode "disable_web_page_preview=true" >/dev/null 2>&1 \
+            && echo "Telegram sendMessage succeeded." \
+            || echo "⚠ Telegram sendMessage failed."

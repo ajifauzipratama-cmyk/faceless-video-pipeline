@@ -26,3 +26,4 @@ public/runs/
 assets_cache/
 runs/*/media/*.mp4
 runs/*/media/*.webm
+runs/preset-preview-*/
