@@ -12,11 +12,14 @@ runs/*/timeline.json
 .venv/
 build/
 public/active-run/
-# Ignore large/untracked audio by default; allow curated small bgm/sfx assets
+# Ignore large/untracked root audio by default; allow curated BGM/SFX folders
 assets/audio/*
 !assets/audio/.gitkeep
 !assets/audio/bgm.mp3
 !assets/audio/sfx_*.mp3
+!assets/audio/bgm/
+!assets/audio/sfx/
+assets/audio/generated/
 assets_cache/
 runs/*/media/*.mp4
 runs/*/media/*.webm

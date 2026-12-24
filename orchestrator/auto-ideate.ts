@@ -498,12 +498,16 @@ function buildManifestPrompt(
         rate: DEFAULT_RATE,
         theme: DEFAULT_THEME,
         showSafeZone: false,
+        bgmMood: "upbeat | tech | chill (choose best fit)",
         bgmVolumeDb: -18,
         enableSfx: true,
       },
       null,
       2,
     ),
+    "",
+    "BGM MOOD RULE:",
+    "- Always set \"bgmMood\" to one of: \"upbeat\" (bright, lively explainers), \"tech\" (precision mechanics, engineering, turbo/RPM telemetry), or \"chill\" (calm, analytical explainers). Do NOT omit it or use \"none\".",
     "",
     "SEGMENT & WRITING RULES:",
     "- Write 8 or 9 segments (~42–50 seconds real TTS total at rate +4%).",
@@ -561,6 +565,15 @@ function validateGeneratedManifest(
   }
   if (manifest.showSafeZone !== false) {
     errors.push(`showSafeZone must be false.`);
+  }
+  if (
+    manifest.bgmMood !== "upbeat" &&
+    manifest.bgmMood !== "tech" &&
+    manifest.bgmMood !== "chill"
+  ) {
+    errors.push(
+      `bgmMood must be explicitly set to "upbeat", "tech", or "chill", got "${manifest.bgmMood ?? "missing"}".`,
+    );
   }
 
   if (manifest.segments.length < 8 || manifest.segments.length > 9) {

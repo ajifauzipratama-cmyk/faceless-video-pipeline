@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  bgmMoodSchema,
   bulletListSegmentSchema,
   captionStyleSchema,
   mediaFrameSegmentSchema,
@@ -66,6 +67,7 @@ export const timelineSchema = z.object({
   theme: themeSchema.default("dark_telemetry"),
   captionStyle: captionStyleSchema.optional(),
   showSafeZone: z.boolean(),
+  bgmMood: bgmMoodSchema.optional(),
   bgmVolumeDb: z.number().min(-40).max(0).default(-18),
   enableSfx: z.boolean().default(true),
   boundarySource: z.enum(["WordBoundary", "fallback", "mixed"]),

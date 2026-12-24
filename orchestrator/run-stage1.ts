@@ -21,7 +21,7 @@ import {
   computeSegmentPlacements,
   getThemeTransitionFrames,
 } from "../src/remotion/lib/transition-plan";
-import { manifestSchema } from "../src/schema/manifest";
+import { manifestSchema, resolveBgmMood, type BgmMood } from "../src/schema/manifest";
 import { timelineSchema, type Timeline } from "../src/schema/timeline";
 import {
   collectStockQueries,
@@ -29,16 +29,21 @@ import {
   type StockMediaRunStats,
   type StockQueryPlanItem,
 } from "../src/services/stockMedia";
+import { ensureAudioAssets } from "./ensure-audio-assets";
 import { assertRenderGate, lintManifest, type LintIssue } from "./lib/manifest-lint";
 import {
   masterAudioMixAndLoudnorm,
   probeMedia,
   resolveFfmpegTool,
   resolveRemotionBin,
+  resolveSfxPaths,
+  selectBgmTrack,
   selectPreviewSegments,
   type AudioMixSummary,
   type LoudnessResult,
   type MediaProbeResult,
+  type SfxCue,
+  type SfxKind,
 } from "./lib/media-tools";
 
 type RenderMode = "still" | "video";
@@ -62,6 +67,15 @@ type StillEntry = {
   fileSizeMB: number;
 };
 
+type QaAudioReport = {
+  bgmMood: BgmMood;
+  bgmFile: string | null;
+  bgmIsPlaceholder: boolean;
+  sfxCueCount: number;
+  sfxBreakdown: Record<SfxKind, number>;
+  sidechainDucking: boolean;
+};
+
 type QaReport = {
   videoId: string;
   mode: RenderMode;
@@ -82,6 +96,7 @@ type QaReport = {
   };
   stockQueries?: StockQueryPlanItem[];
   stockMedia?: StockMediaRunStats;
+  audio?: QaAudioReport;
   timeline?: {
     totalDurationInFrames: number;
     effectiveTotalFrames: number;
@@ -557,20 +572,77 @@ async function main(): Promise<number> {
         throw new Error(`Rendered raw video is missing or empty: ${rawPath}`);
       }
 
-      const bgmPath = path.join(REPO_ROOT, "assets", "audio", "bgm.mp3");
-      const sfxPath = path.join(REPO_ROOT, "assets", "audio", "sfx_whoosh.mp3");
-      const transitionTimesSec = plan.transitionStartFrames.map((f) => f / timeline.fps);
+      const audioAssets = ensureAudioAssets({ repoRoot: REPO_ROOT });
+      const effectiveBgmMood = resolveBgmMood(manifest.theme, manifest.bgmMood);
+      const bgmSelection = selectBgmTrack({
+        repoRoot: REPO_ROOT,
+        videoId,
+        bgmMood: effectiveBgmMood,
+        placeholderPath: audioAssets.bgmPlaceholder,
+      });
+      const sfxPaths = resolveSfxPaths(REPO_ROOT, audioAssets);
+
+      const sfxCues: SfxCue[] = [];
+      if (timeline.enableSfx) {
+        const lastIndex = timeline.segments.length - 1;
+        for (let idx = 0; idx < timeline.segments.length; idx += 1) {
+          const segment = timeline.segments[idx];
+          const placement = plan.placements[idx];
+          const startMs = Math.round((placement.effectiveStartFrame / timeline.fps) * 1000);
+
+          if (idx >= 1) {
+            sfxCues.push({
+              kind: "whoosh",
+              path: sfxPaths.whoosh,
+              delayMs: Math.max(0, startMs - 60),
+              volume: 0.14,
+            });
+          }
+
+          if (
+            segment.visualType === "scene_3d" &&
+            (segment.props.badgeTop || segment.props.calloutLabel)
+          ) {
+            sfxCues.push({
+              kind: "pop",
+              path: sfxPaths.pop,
+              delayMs: startMs + 120,
+              volume: 0.1,
+            });
+          }
+
+          const isBoostedPiston =
+            segment.visualType === "scene_3d" &&
+            segment.props.preset === "engine_piston" &&
+            segment.props.boosted === true;
+          if (idx === lastIndex || isBoostedPiston) {
+            sfxCues.push({
+              kind: "ding",
+              path: sfxPaths.ding,
+              delayMs: startMs + 100,
+              volume: 0.09,
+            });
+          }
+        }
+      }
+
       const effectiveDurationSec = plan.effectiveTotalFrames / timeline.fps;
+
+      console.log(
+        `  Audio plan — mood=${effectiveBgmMood}, bgm=${bgmSelection.bgmFile ?? "none"}` +
+          `${bgmSelection.bgmIsPlaceholder ? " (placeholder)" : ""}, sfxCues=${sfxCues.length}`,
+      );
 
       const { loudness, audioMix } = masterAudioMixAndLoudnorm({
         inputPath: rawPath,
         outputPath: masterPath,
         repoRoot: REPO_ROOT,
-        bgmPath,
+        bgmPath: bgmSelection.bgmPath,
+        bgmFile: bgmSelection.bgmFile,
+        bgmIsPlaceholder: bgmSelection.bgmIsPlaceholder,
         bgmVolumeDb: timeline.bgmVolumeDb,
-        sfxPath,
+        sfxCues,
         enableSfx: timeline.enableSfx,
-        transitionTimesSec,
         durationSec: effectiveDurationSec,
       });
 
@@ -586,6 +658,14 @@ async function main(): Promise<number> {
       baseReport.resolution = probe.resolution ?? baseReport.resolution;
       baseReport.fps = probe.fps ?? baseReport.fps;
       baseReport.fileSizeMB = bytesToMB(fileSizeBytes);
+      baseReport.audio = {
+        bgmMood: effectiveBgmMood,
+        bgmFile: audioMix.bgmFile,
+        bgmIsPlaceholder: audioMix.bgmIsPlaceholder,
+        sfxCueCount: audioMix.sfxCount,
+        sfxBreakdown: audioMix.sfxBreakdown,
+        sidechainDucking: audioMix.sidechainDucking,
+      };
       baseReport.video = {
         file: masterFileName,
         fileSizeBytes,

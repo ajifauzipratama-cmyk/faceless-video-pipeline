@@ -1,6 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, statSync, unlinkSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, statSync, unlinkSync } from "node:fs";
 import path from "node:path";
+import type { BgmMood } from "../../src/schema/manifest";
 
 export type CommandSpec = {
   cmd: string;
@@ -45,11 +47,30 @@ export type LoudnessResult = {
   measuredOutput: LoudnessMeasurements | null;
 };
 
+export type SfxKind = "whoosh" | "pop" | "ding";
+
+export type SfxCue = {
+  kind: SfxKind;
+  path: string;
+  delayMs: number;
+  volume: number;
+};
+
+export type BgmSelectionResult = {
+  bgmPath: string | null;
+  bgmFile: string | null;
+  bgmIsPlaceholder: boolean;
+  bgmSource: "mood-pool" | "general-pool" | "legacy" | "placeholder" | "disabled";
+};
+
 export type AudioMixSummary = {
   bgmApplied: boolean;
+  bgmFile: string | null;
+  bgmIsPlaceholder: boolean;
   sidechainDucking: boolean;
   sfxApplied: boolean;
   sfxCount: number;
+  sfxBreakdown: Record<SfxKind, number>;
   bgmVolumeDb: number;
 };
 
@@ -62,11 +83,14 @@ export type MasterAudioOptions = {
   inputPath: string;
   outputPath: string;
   repoRoot: string;
-  bgmPath?: string;
+  bgmPath?: string | null;
+  bgmFile?: string | null;
+  bgmIsPlaceholder?: boolean;
   bgmVolumeDb: number;
+  sfxCues?: SfxCue[];
   sfxPath?: string;
   enableSfx: boolean;
-  transitionTimesSec: number[];
+  transitionTimesSec?: number[];
   durationSec: number;
 };
 
@@ -357,27 +381,176 @@ export function normalizeAudioLoudness(
   };
 }
 
+function listMp3FilesRecursive(dir: string): string[] {
+  if (!existsSync(dir)) {
+    return [];
+  }
+  const results: string[] = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...listMp3FilesRecursive(fullPath));
+    } else if (entry.isFile() && entry.name.toLowerCase().endsWith(".mp3")) {
+      results.push(fullPath);
+    }
+  }
+  return results.sort((a, b) => a.localeCompare(b));
+}
+
+function pickDeterministic(candidates: string[], seedKey: string): string {
+  const hash = createHash("sha256").update(seedKey).digest();
+  const idx = hash.readUInt32BE(0) % candidates.length;
+  return candidates[idx];
+}
+
+export function selectBgmTrack(params: {
+  repoRoot: string;
+  videoId: string;
+  bgmMood: BgmMood;
+  placeholderPath: string;
+}): BgmSelectionResult {
+  const { repoRoot, videoId, bgmMood, placeholderPath } = params;
+
+  if (bgmMood === "none") {
+    return {
+      bgmPath: null,
+      bgmFile: null,
+      bgmIsPlaceholder: false,
+      bgmSource: "disabled",
+    };
+  }
+
+  const bgmDir = path.join(repoRoot, "assets", "audio", "bgm");
+  const allPoolFiles = listMp3FilesRecursive(bgmDir);
+  const moodPrefix = `${bgmMood.toLowerCase()}_`;
+
+  // 1. Mood-specific files: assets/audio/bgm/<mood>_*.mp3 or assets/audio/bgm/<mood>/*.mp3
+  const moodMatches = allPoolFiles.filter((filePath) => {
+    const rel = path.relative(bgmDir, filePath).split(path.sep);
+    if (rel.length >= 2 && rel[0].toLowerCase() === bgmMood.toLowerCase()) {
+      return true;
+    }
+    return path.basename(filePath).toLowerCase().startsWith(moodPrefix);
+  });
+
+  if (moodMatches.length > 0) {
+    const chosen = pickDeterministic(moodMatches, `${videoId}:${bgmMood}`);
+    return {
+      bgmPath: chosen,
+      bgmFile: path.relative(repoRoot, chosen),
+      bgmIsPlaceholder: false,
+      bgmSource: "mood-pool",
+    };
+  }
+
+  // 2. Any MP3 under assets/audio/bgm/
+  if (allPoolFiles.length > 0) {
+    const chosen = pickDeterministic(allPoolFiles, `${videoId}:general`);
+    return {
+      bgmPath: chosen,
+      bgmFile: path.relative(repoRoot, chosen),
+      bgmIsPlaceholder: false,
+      bgmSource: "general-pool",
+    };
+  }
+
+  // 3. Legacy assets/audio/bgm.mp3
+  const legacyBgm = path.join(repoRoot, "assets", "audio", "bgm.mp3");
+  if (existsSync(legacyBgm) && statSync(legacyBgm).size > 0) {
+    return {
+      bgmPath: legacyBgm,
+      bgmFile: path.relative(repoRoot, legacyBgm),
+      bgmIsPlaceholder: false,
+      bgmSource: "legacy",
+    };
+  }
+
+  // 4. Placeholder generated BGM
+  console.log(
+    `  [info] Using placeholder BGM (${path.relative(repoRoot, placeholderPath)}). Replace anytime by uploading MP3s to assets/audio/bgm/.`,
+  );
+  return {
+    bgmPath: placeholderPath,
+    bgmFile: path.relative(repoRoot, placeholderPath),
+    bgmIsPlaceholder: true,
+    bgmSource: "placeholder",
+  };
+}
+
+export function resolveSfxPaths(
+  repoRoot: string,
+  generated: { whoosh: string; pop: string; ding: string },
+): Record<SfxKind, string> {
+  const customDir = path.join(repoRoot, "assets", "audio", "sfx");
+  const legacyWhoosh = path.join(repoRoot, "assets", "audio", "sfx_whoosh.mp3");
+
+  const customWhoosh = path.join(customDir, "whoosh.mp3");
+  const customPop = path.join(customDir, "pop.mp3");
+  const customDing = path.join(customDir, "ding.mp3");
+
+  const pick = (candidates: string[], fallback: string): string => {
+    for (const candidate of candidates) {
+      if (existsSync(candidate) && statSync(candidate).size > 0) {
+        return candidate;
+      }
+    }
+    return fallback;
+  };
+
+  return {
+    whoosh: pick([customWhoosh, legacyWhoosh], generated.whoosh),
+    pop: pick([customPop], generated.pop),
+    ding: pick([customDing], generated.ding),
+  };
+}
+
 export function masterAudioMixAndLoudnorm(options: MasterAudioOptions): AudioMasterResult {
   const {
     inputPath,
     outputPath,
     repoRoot,
     bgmPath,
+    bgmFile = null,
+    bgmIsPlaceholder = false,
     bgmVolumeDb,
+    sfxCues,
     sfxPath,
     enableSfx,
-    transitionTimesSec,
+    transitionTimesSec = [],
     durationSec,
   } = options;
 
-  const hasBgm = Boolean(bgmPath && existsSync(bgmPath));
-  const hasSfx = Boolean(
-    enableSfx && sfxPath && existsSync(sfxPath) && transitionTimesSec.length > 0,
-  );
+  const hasBgm = Boolean(bgmPath && existsSync(bgmPath) && statSync(bgmPath).size > 0);
+  const resolvedCues: SfxCue[] = [];
+
+  if (enableSfx) {
+    if (sfxCues && sfxCues.length > 0) {
+      for (const cue of sfxCues) {
+        if (existsSync(cue.path) && statSync(cue.path).size > 0) {
+          resolvedCues.push(cue);
+        }
+      }
+    } else if (sfxPath && existsSync(sfxPath) && transitionTimesSec.length > 0) {
+      for (const timeSec of transitionTimesSec) {
+        resolvedCues.push({
+          kind: "whoosh",
+          path: sfxPath,
+          delayMs: Math.max(0, Math.round(timeSec * 1000)),
+          volume: 0.14,
+        });
+      }
+    }
+  }
+
+  const hasSfx = resolvedCues.length > 0;
+  const sfxBreakdown: Record<SfxKind, number> = { whoosh: 0, pop: 0, ding: 0 };
+  for (const cue of resolvedCues) {
+    sfxBreakdown[cue.kind] += 1;
+  }
 
   if (!hasBgm) {
     console.log(
-      `  [info] Optional BGM not found (${bgmPath ?? "unset"}); continuing with VO only.`,
+      `  [info] BGM disabled or not found (${bgmPath ?? "none"}); continuing without BGM.`,
     );
   } else if (bgmPath && statSync(bgmPath).size > MAX_RECOMMENDED_BGM_BYTES) {
     console.warn(
@@ -388,9 +561,7 @@ export function masterAudioMixAndLoudnorm(options: MasterAudioOptions): AudioMas
   if (!enableSfx) {
     console.log("  [info] SFX disabled by manifest (enableSfx=false).");
   } else if (!hasSfx) {
-    console.log(
-      `  [info] Optional SFX not applied (${sfxPath && existsSync(sfxPath) ? "no transitions" : `${sfxPath ?? "unset"} not found`}).`,
-    );
+    console.log("  [info] No SFX cues scheduled for this render.");
   }
 
   if (!hasBgm && !hasSfx) {
@@ -399,9 +570,12 @@ export function masterAudioMixAndLoudnorm(options: MasterAudioOptions): AudioMas
       loudness,
       audioMix: {
         bgmApplied: false,
+        bgmFile: null,
+        bgmIsPlaceholder: false,
         sidechainDucking: false,
         sfxApplied: false,
         sfxCount: 0,
+        sfxBreakdown,
         bgmVolumeDb,
       },
     };
@@ -410,6 +584,8 @@ export function masterAudioMixAndLoudnorm(options: MasterAudioOptions): AudioMas
   const ffmpeg = resolveFfmpegTool("ffmpeg", repoRoot);
   const filters = getFfmpegFilterSet(ffmpeg);
   const supportsSidechain = filters.has("sidechaincompress") && filters.has("asplit");
+  const supportsAfade = filters.has("afade");
+  const supportsAlimiter = filters.has("alimiter");
 
   const tempWav = path.join(path.dirname(outputPath), ".tmp_audio_mix.wav");
   const args = [...ffmpeg.prefixArgs, "-hide_banner", "-y", "-i", inputPath];
@@ -424,9 +600,19 @@ export function masterAudioMixAndLoudnorm(options: MasterAudioOptions): AudioMas
     const bgmIdx = nextInputIdx++;
     args.push("-stream_loop", "-1", "-i", bgmPath);
 
+    // Keep BGM subtle under VO (~0.10–0.12 linear or quieter if bgmVolumeDb demands)
+    const bgmLinearGain = Math.min(0.12, Math.max(0.01, Math.pow(10, bgmVolumeDb / 20)));
+    const fadeIn = supportsAfade ? `,afade=t=in:st=0:d=0.4` : "";
+    const fadeOutDur = Math.min(1.2, safeDuration * 0.4);
+    const fadeOutStart = Math.max(0, safeDuration - fadeOutDur);
+    const fadeOut = supportsAfade
+      ? `,afade=t=out:st=${fadeOutStart.toFixed(3)}:d=${fadeOutDur.toFixed(3)}`
+      : "";
+
     filterParts.push(
       `[${bgmIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo,` +
-        `atrim=0:${safeDuration.toFixed(3)},asetpts=PTS-STARTPTS,volume=${bgmVolumeDb}dB[bgm_base]`,
+        `atrim=0:${safeDuration.toFixed(3)},asetpts=PTS-STARTPTS,` +
+        `volume=${bgmLinearGain.toFixed(3)}${fadeIn}${fadeOut}[bgm_base]`,
     );
 
     if (supportsSidechain) {
@@ -450,24 +636,22 @@ export function masterAudioMixAndLoudnorm(options: MasterAudioOptions): AudioMas
     mixInputs.push("[vo_main]");
   }
 
-  let sfxCount = 0;
-  if (hasSfx && sfxPath) {
-    for (let i = 0; i < transitionTimesSec.length; i += 1) {
-      const sfxIdx = nextInputIdx++;
-      const delayMs = Math.max(0, Math.round(transitionTimesSec[i] * 1000));
-      args.push("-i", sfxPath);
-      filterParts.push(
-        `[${sfxIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo,` +
-          `volume=-14dB,adelay=${delayMs}|${delayMs}[sfx_${i}]`,
-      );
-      mixInputs.push(`[sfx_${i}]`);
-      sfxCount += 1;
-    }
+  for (let i = 0; i < resolvedCues.length; i += 1) {
+    const cue = resolvedCues[i];
+    const sfxIdx = nextInputIdx++;
+    const delayMs = Math.max(0, Math.round(cue.delayMs));
+    args.push("-i", cue.path);
+    filterParts.push(
+      `[${sfxIdx}:a]aformat=sample_rates=48000:channel_layouts=stereo,` +
+        `volume=${cue.volume.toFixed(3)},adelay=${delayMs}:all=1[sfx_${i}]`,
+    );
+    mixInputs.push(`[sfx_${i}]`);
   }
 
+  const limiterPart = supportsAlimiter ? ",alimiter=limit=0.95" : "";
   filterParts.push(
-    `${mixInputs.join("")}amix=inputs=${mixInputs.length}:duration=first:dropout_transition=0:normalize=0,` +
-      `atrim=0:${safeDuration.toFixed(3)}[mixed]`,
+    `${mixInputs.join("")}amix=inputs=${mixInputs.length}:duration=first:dropout_transition=0:normalize=0` +
+      `${limiterPart},atrim=0:${safeDuration.toFixed(3)}[mixed]`,
   );
 
   args.push(
@@ -503,9 +687,12 @@ export function masterAudioMixAndLoudnorm(options: MasterAudioOptions): AudioMas
       loudness,
       audioMix: {
         bgmApplied: hasBgm,
+        bgmFile: hasBgm ? (bgmFile ?? (bgmPath ? path.relative(repoRoot, bgmPath) : null)) : null,
+        bgmIsPlaceholder: hasBgm ? bgmIsPlaceholder : false,
         sidechainDucking,
-        sfxApplied: sfxCount > 0,
-        sfxCount,
+        sfxApplied: resolvedCues.length > 0,
+        sfxCount: resolvedCues.length,
+        sfxBreakdown,
         bgmVolumeDb,
       },
     };

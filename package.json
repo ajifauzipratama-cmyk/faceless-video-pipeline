@@ -10,7 +10,8 @@
     "tts": "python3 scripts/generate_tts.py",
     "test:py": "python3 -m unittest discover -s scripts -p \"test_*.py\"",
     "stage1": "tsx orchestrator/run-stage1.ts",
-    "ideate": "npx tsx orchestrator/auto-ideate.ts"
+    "ideate": "npx tsx orchestrator/auto-ideate.ts",
+    "audio:gen": "npx tsx orchestrator/ensure-audio-assets.ts"
   },
   "engines": {
     "node": "^20.19.0 || ^22.13.0 || >=24"

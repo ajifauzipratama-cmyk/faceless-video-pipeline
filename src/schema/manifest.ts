@@ -14,15 +14,21 @@ export const httpUrlSchema = z
 
 export const themeSchema = z.enum(["dark_telemetry", "bright_explainer"]);
 export const captionStyleSchema = z.enum(["pill_dark", "outline_yellow"]);
+export const bgmMoodSchema = z.enum(["upbeat", "tech", "chill", "none"]);
 
 export type VideoTheme = z.infer<typeof themeSchema>;
 export type CaptionStyle = z.infer<typeof captionStyleSchema>;
+export type BgmMood = z.infer<typeof bgmMoodSchema>;
 
 export function resolveCaptionStyle(
   theme: VideoTheme,
   captionStyle?: CaptionStyle,
 ): CaptionStyle {
   return captionStyle ?? (theme === "bright_explainer" ? "outline_yellow" : "pill_dark");
+}
+
+export function resolveBgmMood(theme: VideoTheme, bgmMood?: BgmMood): BgmMood {
+  return bgmMood ?? (theme === "bright_explainer" ? "upbeat" : "tech");
 }
 
 export const titleCardPropsSchema = z
@@ -238,6 +244,7 @@ export const manifestSchema = z
     theme: themeSchema.default("dark_telemetry"),
     captionStyle: captionStyleSchema.optional(),
     showSafeZone: z.boolean().default(false),
+    bgmMood: bgmMoodSchema.optional(),
     bgmVolumeDb: z.number().min(-40).max(0).default(-18),
     enableSfx: z.boolean().default(true),
     segments: z.array(segmentSchema).min(1),
