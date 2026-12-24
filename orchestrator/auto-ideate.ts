@@ -1,58 +1,38 @@
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { z } from "zod";
 import { countWords, estimateManifestMs } from "../src/lib/estimate";
-import { manifestSchema, type Manifest } from "../src/schema/manifest";
-import { CLICHE_PHRASES, lintManifest } from "./lib/manifest-lint";
+import type { Manifest } from "../src/schema/manifest";
+import {
+  metadataSchema,
+  normalizeMetadataCandidate,
+  runCopywriterAgent,
+  validateAndGuardManifest,
+  type ManifestValidationResult,
+  type VideoMetadata,
+} from "./agents/agent-copywriter";
+import { runCriticAgent, type CriticReview } from "./agents/agent-critic";
+import { briefSchema, runResearcherAgent, type Brief } from "./agents/agent-researcher";
+import type {
+  NeedsAssetEntry,
+  PresetsCatalog,
+  RssItem,
+  TopicHistoryEntry,
+  UnmatchedRssIdea,
+} from "./agents/types";
+import { DEFAULT_GEMINI_MODEL } from "./lib/gemini-client";
 
 type CliOptions = {
   dryRun: boolean;
   autoApprove: boolean;
   topic?: string;
   count: number;
+  resumeVideoId?: string;
 };
 
 type RssFeedConfig = {
   name: string;
   url: string;
-};
-
-type RssItem = {
-  source: string;
-  title: string;
-  link?: string;
-};
-
-type CatalogPreset = {
-  id: string;
-  type: string;
-  description: string;
-  physicalFacts?: string[];
-  supportedProps: Record<string, string>;
-  suitableTopics: string[];
-};
-
-type PresetsCatalog = {
-  version: number;
-  description?: string;
-  presets: CatalogPreset[];
-};
-
-type TopicHistoryEntry = {
-  videoId: string;
-  topic: string;
-  theme?: string;
-  status: string;
-  presetsUsed: string[];
-  createdAt: string;
-};
-
-type NeedsAssetEntry = {
-  topic: string;
-  source: string;
-  missingAsset: string;
-  discoveredAt: string;
 };
 
 const __filename = fileURLToPath(import.meta.url);
@@ -63,26 +43,10 @@ const RUNS_DIR = path.join(REPO_ROOT, "runs");
 const HISTORY_PATH = path.join(RUNS_DIR, "topic-history.json");
 const NEEDS_ASSET_PATH = path.join(RUNS_DIR, "needs-asset.json");
 
-const DEFAULT_GEMINI_MODEL = "gemini-3.5-flash-lite";
-const DEFAULT_VOICE = "en-US-AndrewNeural";
-const DEFAULT_RATE = "+4%";
-const DEFAULT_THEME = "bright_explainer" as const;
-const MAX_MANIFEST_ATTEMPTS = 3;
+const ID_PATTERN = /^[a-z0-9][a-z0-9_-]*$/;
 const RSS_TIMEOUT_MS = 10_000;
-const GEMINI_TIMEOUT_MS = 35_000;
-const GEMINI_MAX_ATTEMPTS = 5;
-const GEMINI_BACKOFF_SECS = [5, 10, 20, 40] as const;
-const GEMINI_JITTER_MAX_SECS = 2;
-const GEMINI_RETRY_AFTER_MAX_SECS = 60;
-const GEMINI_RETRYABLE_STATUSES = new Set([429, 500, 502, 503, 504]);
-const GEMINI_FALLBACK_STATUSES = new Set([429, 503]);
 const TELEGRAM_TIMEOUT_MS = 10_000;
 const MAX_ITEMS_PER_FEED = 10;
-
-// Estimate helper runs ~2.5 wps while en-US-AndrewNeural at +4% runs faster,
-// so keep estimated bounds slightly wider for real ~42–50s Shorts output.
-const EST_MIN_TOTAL_MS = 35_000;
-const EST_MAX_TOTAL_MS = 60_000;
 
 const RSS_FEEDS: RssFeedConfig[] = [
   { name: "Jalopnik", url: "https://jalopnik.com/rss" },
@@ -90,39 +54,18 @@ const RSS_FEEDS: RssFeedConfig[] = [
   { name: "Road & Track", url: "https://www.roadandtrack.com/rss/all.xml/" },
 ];
 
-const topicSelectionSchema = z.object({
-  topic: z.string().trim().min(5),
-  angle: z.string().trim().min(5),
-  sourceType: z.enum(["rss", "evergreen", "user"]).default("evergreen"),
-  sourceName: z.string().trim().optional(),
-  slugWords: z.array(z.string().trim().min(1)).min(1).max(3),
-  recommendedPresets: z.array(z.string().trim().min(1)).min(1),
-  rationale: z.string().trim().min(5),
-  unmatchedRssIdeas: z
-    .array(
-      z.object({
-        topic: z.string().trim().min(3),
-        source: z.string().trim().min(1),
-        missingAsset: z.string().trim().min(3),
-      }),
-    )
-    .max(2)
-    .default([]),
-});
-
-type TopicSelection = z.infer<typeof topicSelectionSchema>;
-
 function printUsage(): void {
   console.log(
     [
-      "Usage: npm run ideate -- [--dry-run] [--auto-approve] [--topic \"<topic>\"] [--count <N>]",
+      "Usage: npm run ideate -- [--dry-run] [--auto-approve] [--topic \"<topic>\"] [--count <N>] [--resume <videoId>]",
       "",
       "Options:",
-      "  --dry-run        Validate & preview output without writing files or sending Telegram",
-      "  --auto-approve   Save manifest & history directly as \"approved\" for autopilot render",
-      "  --topic <text>   Force a specific automotive topic instead of RSS/evergreen selection",
-      "  --count <N>      Number of draft episodes to generate (default: 1)",
-      "  -h, --help       Show this help message",
+      "  --dry-run             Validate & preview output without writing files or sending Telegram",
+      "  --auto-approve        Save manifest & history directly as \"approved\" for autopilot render",
+      "  --topic <text>        Force a specific automotive topic instead of RSS/evergreen selection",
+      "  --count <N>           Number of draft episodes to generate (default: 1)",
+      "  --resume <videoId>    Resume an interrupted run using existing brief/draft artifacts in runs/<videoId>/",
+      "  -h, --help            Show this help message",
       "",
       "Environment variables:",
       "  GEMINI_API_KEY         (required) Gemini API key sent via x-goog-api-key header",
@@ -167,6 +110,8 @@ function parseArgs(argv: string[]): CliOptions | null {
   let autoApprove = isTruthyEnv(process.env.AUTO_APPROVE);
   let topic: string | undefined;
   let count = 1;
+  let countSpecified = false;
+  let resumeVideoId: string | undefined;
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -200,14 +145,39 @@ function parseArgs(argv: string[]): CliOptions | null {
         throw new Error("Missing value for --count");
       }
       count = parsePositiveInt(value, "--count");
+      countSpecified = true;
     } else if (arg.startsWith("--count=")) {
       count = parsePositiveInt(arg.slice("--count=".length), "--count");
+      countSpecified = true;
+    } else if (arg === "--resume") {
+      const value = argv[++i];
+      if (!value || !value.trim()) {
+        throw new Error("Missing value for --resume");
+      }
+      resumeVideoId = value.trim();
+    } else if (arg.startsWith("--resume=")) {
+      const value = arg.slice("--resume=".length).trim();
+      if (!value) {
+        throw new Error("Missing value for --resume");
+      }
+      resumeVideoId = value;
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
   }
 
-  return { dryRun, autoApprove, topic, count };
+  if (resumeVideoId !== undefined) {
+    if (!ID_PATTERN.test(resumeVideoId)) {
+      throw new Error(
+        `Invalid videoId for --resume: "${resumeVideoId}" (must match /^[a-z0-9][a-z0-9_-]*$/)`,
+      );
+    }
+    if (countSpecified && count > 1) {
+      throw new Error("--resume cannot be combined with --count > 1.");
+    }
+  }
+
+  return { dryRun, autoApprove, topic, count, resumeVideoId };
 }
 
 function writeGithubOutputs(entries: Record<string, string>): void {
@@ -312,532 +282,16 @@ async function fetchRssHeadlines(): Promise<RssItem[]> {
   return results;
 }
 
-function stripJsonFences(text: string): string {
-  const trimmed = text.trim();
-  const fenced = /^```(?:json)?\s*([\s\S]*?)\s*```$/i.exec(trimmed);
-  return fenced ? fenced[1].trim() : trimmed;
-}
-
-class GeminiApiError extends Error {
-  readonly status: number | null;
-
-  constructor(message: string, status: number | null) {
-    super(message);
-    this.name = "GeminiApiError";
-    this.status = status;
+function collectMetadataErrors(
+  metadataCheck: ReturnType<typeof metadataSchema.safeParse>,
+): string[] {
+  if (metadataCheck.success) {
+    return [];
   }
-}
-
-function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
-
-function normalizeGeminiModel(model: string): string {
-  return model.trim().replace(/^models\//i, "") || DEFAULT_GEMINI_MODEL;
-}
-
-function parseRetryAfterSeconds(headerValue: string | null): number | null {
-  if (!headerValue) {
-    return null;
-  }
-  const trimmed = headerValue.trim();
-  if (!/^\d+(\.\d+)?$/.test(trimmed)) {
-    return null;
-  }
-  const seconds = Number.parseFloat(trimmed);
-  if (!Number.isFinite(seconds) || seconds <= 0 || seconds > GEMINI_RETRY_AFTER_MAX_SECS) {
-    return null;
-  }
-  return seconds;
-}
-
-function computeGeminiRetryDelaySec(attempt: number, retryAfterHeader: string | null): number {
-  const retryAfterSec = parseRetryAfterSeconds(retryAfterHeader);
-  if (retryAfterSec !== null) {
-    return retryAfterSec;
-  }
-  const baseSec = GEMINI_BACKOFF_SECS[Math.min(attempt - 1, GEMINI_BACKOFF_SECS.length - 1)];
-  return baseSec + Math.random() * GEMINI_JITTER_MAX_SECS;
-}
-
-async function fetchGeminiResponseWithRetry(
-  model: string,
-  payloadJson: string,
-  apiKey: string,
-): Promise<Response> {
-  const normalizedModel = normalizeGeminiModel(model);
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(normalizedModel)}:generateContent`;
-
-  for (let attempt = 1; attempt <= GEMINI_MAX_ATTEMPTS; attempt += 1) {
-    let response: Response;
-    try {
-      response = await fetch(endpoint, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-goog-api-key": apiKey,
-        },
-        body: payloadJson,
-        signal: AbortSignal.timeout(GEMINI_TIMEOUT_MS),
-      });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      const networkErr = new GeminiApiError(
-        `Gemini API request failed (model=${normalizedModel}): ${msg}`,
-        null,
-      );
-      if (attempt < GEMINI_MAX_ATTEMPTS) {
-        const delaySec = computeGeminiRetryDelaySec(attempt, null);
-        console.warn(
-          `[Gemini retry ${attempt}/${GEMINI_MAX_ATTEMPTS}] network/timeout (${msg}, model=${normalizedModel}), waiting ${delaySec.toFixed(1)}s...`,
-        );
-        await sleep(delaySec * 1000);
-        continue;
-      }
-      throw networkErr;
-    }
-
-    if (response.ok) {
-      return response;
-    }
-
-    const bodyText = await response.text().catch(() => "");
-    const safeSnippet = bodyText.slice(0, 300).replace(/\s+/g, " ").trim();
-    const httpErr = new GeminiApiError(
-      `Gemini API returned HTTP ${response.status} (model=${normalizedModel})${safeSnippet ? `: ${safeSnippet}` : ""}`,
-      response.status,
-    );
-
-    if (!GEMINI_RETRYABLE_STATUSES.has(response.status) || attempt >= GEMINI_MAX_ATTEMPTS) {
-      throw httpErr;
-    }
-
-    const delaySec = computeGeminiRetryDelaySec(attempt, response.headers.get("retry-after"));
-    console.warn(
-      `[Gemini retry ${attempt}/${GEMINI_MAX_ATTEMPTS}] HTTP ${response.status} (model=${normalizedModel}), waiting ${delaySec.toFixed(1)}s...`,
-    );
-    await sleep(delaySec * 1000);
-  }
-
-  throw new GeminiApiError(`Gemini API exhausted ${GEMINI_MAX_ATTEMPTS} attempts (model=${normalizedModel})`, null);
-}
-
-async function callGeminiJson<T>(
-  prompt: string,
-  systemInstruction: string,
-  apiKey: string,
-  model: string,
-): Promise<{ parsed: T; rawText: string }> {
-  const primaryModel = normalizeGeminiModel(model);
-  const payloadJson = JSON.stringify({
-    systemInstruction: {
-      parts: [{ text: systemInstruction }],
-    },
-    contents: [
-      {
-        role: "user",
-        parts: [{ text: prompt }],
-      },
-    ],
-    generationConfig: {
-      responseMimeType: "application/json",
-      temperature: 0.7,
-    },
+  return metadataCheck.error.issues.map((issue) => {
+    const fieldPath = issue.path.length > 0 ? issue.path.join(".") : "(root)";
+    return `[metadata] ${fieldPath}: ${issue.message}`;
   });
-
-  let response: Response;
-  try {
-    response = await fetchGeminiResponseWithRetry(primaryModel, payloadJson, apiKey);
-  } catch (err) {
-    const rawFallback = process.env.GEMINI_FALLBACK_MODEL?.trim() ?? "";
-    const fallbackModel = rawFallback ? normalizeGeminiModel(rawFallback) : "";
-    const canFallback =
-      err instanceof GeminiApiError &&
-      err.status !== null &&
-      GEMINI_FALLBACK_STATUSES.has(err.status) &&
-      fallbackModel.length > 0 &&
-      fallbackModel !== primaryModel;
-
-    if (!canFallback) {
-      throw err;
-    }
-
-    console.warn(
-      `[Gemini fallback] Primary model "${primaryModel}" failed with HTTP ${err.status}; retrying with GEMINI_FALLBACK_MODEL="${fallbackModel}"...`,
-    );
-    response = await fetchGeminiResponseWithRetry(fallbackModel, payloadJson, apiKey);
-  }
-
-  const data = (await response.json()) as {
-    candidates?: Array<{
-      content?: {
-        parts?: Array<{ text?: string }>;
-      };
-      finishReason?: string;
-    }>;
-  };
-
-  const rawPartText =
-    data.candidates?.[0]?.content?.parts
-      ?.map((part) => part.text ?? "")
-      .join("")
-      .trim() ?? "";
-
-  if (!rawPartText) {
-    const reason = data.candidates?.[0]?.finishReason ?? "unknown";
-    throw new Error(`Gemini API returned empty content (finishReason: ${reason})`);
-  }
-
-  const cleaned = stripJsonFences(rawPartText);
-  try {
-    const parsed = JSON.parse(cleaned) as T;
-    return { parsed, rawText: cleaned };
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    throw new Error(`Gemini API returned invalid JSON (${msg}): ${cleaned.slice(0, 240)}`);
-  }
-}
-
-function buildUniqueVideoId(
-  slugWords: string[],
-  history: TopicHistoryEntry[],
-): string {
-  const now = new Date();
-  const y = now.getUTCFullYear();
-  const m = String(now.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(now.getUTCDate()).padStart(2, "0");
-  const dateStamp = `${y}${m}${d}`;
-
-  const cleanedWords = slugWords
-    .join(" ")
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]+/g, " ")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 3);
-
-  const slug = cleanedWords.length > 0 ? cleanedWords.join("-") : "auto-explainer";
-  const baseId = `auto-3d-${dateStamp}-${slug}`;
-
-  const usedIds = new Set(history.map((entry) => entry.videoId));
-  let candidate = baseId;
-  let suffix = 2;
-  while (usedIds.has(candidate) || existsSync(path.join(RUNS_DIR, candidate))) {
-    candidate = `${baseId}-${suffix}`;
-    suffix += 1;
-  }
-
-  return candidate;
-}
-
-function buildTopicSelectionPrompt(
-  catalog: PresetsCatalog,
-  history: TopicHistoryEntry[],
-  rssItems: RssItem[],
-  forcedTopic?: string,
-): string {
-  const catalogSummary = catalog.presets.map((p) => ({
-    id: p.id,
-    description: p.description,
-    physicalFacts: p.physicalFacts ?? [],
-    suitableTopics: p.suitableTopics,
-  }));
-
-  const historySummary = history.map((h) => ({
-    videoId: h.videoId,
-    topic: h.topic,
-  }));
-
-  const rssList = rssItems.slice(0, 30).map((item) => `[${item.source}] ${item.title}`);
-
-  const forcedSection = forcedTopic
-    ? [
-        `USER-FORCED TOPIC: "${forcedTopic}"`,
-        "You MUST use this exact topic (sourceType: \"user\"), adapting it into a crisp \"How/Why X Works\" 3D explainer angle using ONLY the catalog presets below.",
-      ].join("\n")
-    : [
-        `RECENT AUTOMOTIVE RSS HEADLINES (${rssList.length} items):`,
-        rssList.length > 0 ? rssList.map((line) => `- ${line}`).join("\n") : "- (none fetched)",
-        "",
-        "RULES:",
-        "1. Prefer an RSS headline ONLY if it clearly inspires an educational \"How/Why X Works\" automotive explainer that can be strongly visualized using our 4 current 3D presets.",
-        "2. Prefer topics that naturally involve at least 2 distinct 3D presets for strong visual variety (or if 1 preset is best, plan contrasting camera angles).",
-        "3. Do NOT pick topics already covered or too close to PREVIOUSLY COVERED TOPICS.",
-        "4. If NO RSS headline fits our current 4 3D presets, put up to 2 most interesting unmatched RSS ideas into unmatchedRssIdeas (with topic, source, missingAsset describing the 3D preset we would need), and choose 1 fresh evergreen automotive explainer topic that fits our current 3D presets.",
-      ].join("\n");
-
-  return [
-    "Select ONE English YouTube Shorts automotive explainer topic (~42-50 seconds) locked strictly to our existing 3D preset catalog.",
-    "",
-    "AVAILABLE 3D PRESETS CATALOG:",
-    JSON.stringify(catalogSummary, null, 2),
-    "",
-    "PREVIOUSLY COVERED TOPICS (DO NOT REPEAT):",
-    JSON.stringify(historySummary, null, 2),
-    "",
-    forcedSection,
-    "",
-    "Return JSON strictly matching this shape:",
-    JSON.stringify(
-      {
-        topic: "Clear title, e.g. Why Turbo Lag Happens (and How Engineers Fix It)",
-        angle: "1-sentence educational takeaway for viewers",
-        sourceType: forcedTopic ? "user" : "rss | evergreen",
-        sourceName: "Optional RSS outlet name or 'evergreen'",
-        slugWords: ["three", "short", "words"],
-        recommendedPresets: ["turbo_cutaway", "engine_piston"],
-        rationale: "1 sentence explaining why these presets visually explain this topic",
-        unmatchedRssIdeas: [
-          {
-            topic: "Example headline topic needing a missing asset",
-            source: "Jalopnik",
-            missingAsset: "e.g. EV battery pack / dual-clutch gearbox cutaway",
-          },
-        ],
-      },
-      null,
-      2,
-    ),
-  ].join("\n");
-}
-
-function buildManifestPrompt(
-  videoId: string,
-  selection: TopicSelection,
-  catalog: PresetsCatalog,
-  previousAttempt?: { rawText: string; errors: string[] },
-): string {
-  const retrySection = previousAttempt
-    ? [
-        "",
-        "PREVIOUS ATTEMPT FAILED VALIDATION. FIX EVERY ERROR BELOW:",
-        previousAttempt.errors.map((e) => `- ${e}`).join("\n"),
-        "",
-        "PREVIOUS JSON OUTPUT:",
-        previousAttempt.rawText,
-      ].join("\n")
-    : "";
-
-  return [
-    `Write a complete Stage 3B manifest.json for videoId "${videoId}".`,
-    "",
-    "SELECTED TOPIC:",
-    JSON.stringify(selection, null, 2),
-    "",
-    "ALLOWED 3D PRESETS WITH VERIFIED physicalFacts (USE ONLY THESE EXACT preset IDs — NO glb_model, NO invented presets):",
-    JSON.stringify(catalog.presets, null, 2),
-    "",
-    "STRICT ROOT FIELDS (MUST MATCH EXACTLY):",
-    JSON.stringify(
-      {
-        videoId,
-        language: "en",
-        status: "draft",
-        voice: DEFAULT_VOICE,
-        rate: DEFAULT_RATE,
-        theme: DEFAULT_THEME,
-        showSafeZone: false,
-        bgmMood: "upbeat | tech | chill (choose best fit)",
-        bgmVolumeDb: -18,
-        enableSfx: true,
-      },
-      null,
-      2,
-    ),
-    "",
-    "BGM MOOD RULE:",
-    "- Always set \"bgmMood\" to one of: \"upbeat\" (bright, lively explainers), \"tech\" (precision mechanics, engineering, turbo/RPM telemetry), or \"chill\" (calm, analytical explainers). Do NOT omit it or use \"none\".",
-    "",
-    "PHYSICAL ACCURACY & LABEL RULES (CRITICAL):",
-    "- STRICTLY OBEY every preset's physicalFacts above. NEVER invent tooth counts, blade counts, cylinder counts, colors, or airflow directions that contradict physicalFacts (for example, gearbox_ratio has an 8-tooth orange driver gear and a 24-tooth blue driven gear — NEVER call it a 10-tooth or 30-tooth gear).",
-    "- Technical labels (badgeTop, calloutLabel, badgeBottom) MUST match the exact mechanical direction narrated (e.g., small 8-tooth gear driving large 24-tooth gear is \"SPEED REDUCTION\" / \"TORQUE MULTIPLIER\", NEVER \"SPEED MULTIPLIER\" or \"TRIPLE RPM\").",
-    "",
-    "VISUAL VARIETY & SFX RULES:",
-    "- Avoid repeating the same preset more than 2 consecutive segments (hard maximum 3 consecutive ONLY if the topic truly requires it; 4+ consecutive identical presets will be rejected). Never force an irrelevant preset just for variety.",
-    "- Whenever 2 or more consecutive segments share the same preset, you MUST assign a different cameraMove (orbit_slow | zoom_in | pan_side) to each consecutive segment.",
-    "- Optional segment-level \"sfxQuery\" (1–3 simple lowercase English words, max 40 chars, e.g. \"engine rev\", \"car engine\", \"air hiss\", \"metal click\", \"gear shift\", \"turbo whistle\"): include on AT MOST 3–4 key segments per video (NOT every segment, to keep audio clean).",
-    "",
-    "SEGMENT & WRITING RULES:",
-    "- Write 8 or 9 segments (~42–50 seconds real TTS total at rate +4%).",
-    "- EVERY segment must use \"visualType\": \"scene_3d\" and a valid \"props.preset\" from the catalog above.",
-    "- Segment ids must be unique lowercase slugs matching /^[a-z0-9][a-z0-9_-]*$/ (e.g. \"hook\", \"problem\", \"stage-1\", ..., \"cta\").",
-    "- Narration length: 10 to 18 words per segment (hook segment MUST be <= 16 words). Never exceed 20 words.",
-    "- STRICT TTS SAFETY (plain spoken English ASCII ONLY): Every segment's narration must contain ONLY plain ASCII letters, numbers, spaces, and basic punctuation (. , ! ? ' \" - : ;). STRICTLY FORBIDDEN in narration: symbols (&, %, °, =, +, <, >, ×, →, —, –), markdown (**, *, _, `, #, ~), and emojis. Always spell symbols out as spoken words (\"and\", \"percent\", \"degrees\", \"equals\", \"plus\", \"times\", \"to\").",
-    "- Use crisp sentence punctuation (periods, commas, question marks) so word-level captions break cleanly.",
-    "- pauseAfterMs: between 150 and 240 (last segment may use 220–300).",
-    "- Zero AI fluff or clichés! Banned phrases include:",
-    `  ${CLICHE_PHRASES.join(", ")}`,
-    "- Vary preset, cameraMove (orbit_slow | zoom_in | pan_side), focusSide (both | hot | cold | shaft — mainly for turbo_cutaway), speedMode (steady | spool_up — for turbo_cutaway), boosted (boolean — for engine_piston), badgeTop (short uppercase 2–4 words), badgeBottom (short uppercase 2–4 words), and optional calloutLabel (short uppercase 1–3 words).",
-    "- Do NOT include extra unknown keys (Zod .strict() is enabled).",
-    "- Segment 1 must be a punchy visual hook. Final segment must be a short comment-provoking question/debate.",
-    "- Return ONLY the raw JSON object matching the manifest schema.",
-    retrySection,
-  ].join("\n");
-}
-
-const CAMERA_MOVE_CYCLE = ["orbit_slow", "zoom_in", "pan_side"] as const;
-const MAX_SFX_QUERIES_PER_VIDEO = 4;
-const FORBIDDEN_NARRATION_CHARS_RE = /[&%°=+<>×→—–*_`#~]/;
-const NON_ASCII_RE = /[^\x20-\x7E]/;
-
-function validateGeneratedManifest(
-  candidate: unknown,
-  expectedVideoId: string,
-  allowedPresets: Set<string>,
-): { ok: true; manifest: Manifest } | { ok: false; errors: string[] } {
-  const parsed = manifestSchema.safeParse(candidate);
-  if (!parsed.success) {
-    return {
-      ok: false,
-      errors: parsed.error.issues.map((issue) => {
-        const fieldPath = issue.path.length > 0 ? issue.path.join(".") : "(root)";
-        return `[schema] ${fieldPath}: ${issue.message}`;
-      }),
-    };
-  }
-
-  const manifest = parsed.data;
-  const errors: string[] = [];
-
-  if (manifest.videoId !== expectedVideoId) {
-    errors.push(`videoId must be "${expectedVideoId}", got "${manifest.videoId}".`);
-  }
-  if (manifest.language !== "en") {
-    errors.push(`language must be "en", got "${manifest.language}".`);
-  }
-  if (manifest.status !== "draft") {
-    errors.push(`status must be "draft", got "${manifest.status}".`);
-  }
-  if (manifest.voice !== DEFAULT_VOICE) {
-    errors.push(`voice must be "${DEFAULT_VOICE}", got "${manifest.voice}".`);
-  }
-  if (manifest.rate !== DEFAULT_RATE) {
-    errors.push(`rate must be "${DEFAULT_RATE}", got "${manifest.rate}".`);
-  }
-  if (manifest.theme !== DEFAULT_THEME) {
-    errors.push(`theme must be "${DEFAULT_THEME}", got "${manifest.theme}".`);
-  }
-  if (manifest.showSafeZone !== false) {
-    errors.push(`showSafeZone must be false.`);
-  }
-  if (
-    manifest.bgmMood !== "upbeat" &&
-    manifest.bgmMood !== "tech" &&
-    manifest.bgmMood !== "chill"
-  ) {
-    errors.push(
-      `bgmMood must be explicitly set to "upbeat", "tech", or "chill", got "${manifest.bgmMood ?? "missing"}".`,
-    );
-  }
-
-  if (manifest.segments.length < 8 || manifest.segments.length > 9) {
-    errors.push(`segments length must be 8 or 9, got ${manifest.segments.length}.`);
-  }
-
-  const cameraMoves = new Set<string>();
-  const presetsUsed = new Set<string>();
-
-  // Programmatic variety & SFX hygiene adjustments (avoid wasting Gemini retries)
-  let runPreset = "";
-  let runStartIdx = 0;
-  let runLength = 0;
-  let sfxQueryCount = 0;
-
-  manifest.segments.forEach((seg, idx) => {
-    const words = countWords(seg.narration);
-    if (idx === 0 && words > 16) {
-      errors.push(`segments[0] ("${seg.id}") hook has ${words} words (keep <= 16).`);
-    }
-    if (words < 7 || words > 20) {
-      errors.push(`segments[${idx}] ("${seg.id}") has ${words} words (must be 7–20 words).`);
-    }
-    if (FORBIDDEN_NARRATION_CHARS_RE.test(seg.narration)) {
-      errors.push(
-        `segments[${idx}] ("${seg.id}") narration contains forbidden symbol or markdown characters; spell them out in plain English words.`,
-      );
-    }
-    if (NON_ASCII_RE.test(seg.narration)) {
-      errors.push(
-        `segments[${idx}] ("${seg.id}") narration contains non-ASCII characters (curly quotes, dashes, symbols, or emoji); use plain ASCII only.`,
-      );
-    }
-    if (seg.visualType !== "scene_3d") {
-      errors.push(
-        `segments[${idx}] ("${seg.id}") must use visualType "scene_3d", got "${seg.visualType}".`,
-      );
-      runPreset = "";
-      runLength = 0;
-      return;
-    }
-    if (!allowedPresets.has(seg.props.preset)) {
-      errors.push(
-        `segments[${idx}] ("${seg.id}") uses disallowed preset "${seg.props.preset}". Allowed: ${Array.from(allowedPresets).join(", ")}.`,
-      );
-    }
-
-    // Track consecutive identical preset runs
-    if (seg.props.preset === runPreset) {
-      runLength += 1;
-      const prevSeg = manifest.segments[idx - 1];
-      if (
-        prevSeg &&
-        prevSeg.visualType === "scene_3d" &&
-        prevSeg.props.cameraMove === seg.props.cameraMove
-      ) {
-        const curIdx = CAMERA_MOVE_CYCLE.indexOf(seg.props.cameraMove);
-        seg.props.cameraMove = CAMERA_MOVE_CYCLE[(curIdx + 1) % CAMERA_MOVE_CYCLE.length];
-        console.log(
-          `  [guard] Diversified cameraMove on segment #${idx + 1} ("${seg.id}") to "${seg.props.cameraMove}" (same preset "${seg.props.preset}").`,
-        );
-      }
-      if (runLength === 4) {
-        errors.push(
-          `Too many consecutive segments (${runStartIdx}..${idx}) use the same preset "${seg.props.preset}". Vary presets or keep consecutive identical presets <= 3.`,
-        );
-      }
-    } else {
-      runPreset = seg.props.preset;
-      runStartIdx = idx;
-      runLength = 1;
-    }
-
-    // Cap sfxQuery to first 4 segments
-    if (seg.sfxQuery) {
-      sfxQueryCount += 1;
-      if (sfxQueryCount > MAX_SFX_QUERIES_PER_VIDEO) {
-        delete seg.sfxQuery;
-        console.log(
-          `  [guard] Trimmed extra sfxQuery on segment #${idx + 1} ("${seg.id}") to keep <= ${MAX_SFX_QUERIES_PER_VIDEO} per video.`,
-        );
-      }
-    }
-
-    presetsUsed.add(seg.props.preset);
-    cameraMoves.add(seg.props.cameraMove);
-  });
-
-  if (cameraMoves.size < 2) {
-    errors.push(`Use at least 2 distinct cameraMove values across segments for visual variety.`);
-  }
-
-  const estMs = estimateManifestMs(manifest);
-  if (estMs < EST_MIN_TOTAL_MS || estMs > EST_MAX_TOTAL_MS) {
-    errors.push(
-      `Estimated duration is ${(estMs / 1000).toFixed(1)}s; target 42–50s actual (estimated 35–60s).`,
-    );
-  }
-
-  const lintIssues = lintManifest(manifest);
-  for (const issue of lintIssues) {
-    errors.push(`[lint:${issue.level}] ${issue.segmentId ?? "(root)"}: ${issue.message}`);
-  }
-
-  if (errors.length > 0) {
-    return { ok: false, errors };
-  }
-
-  return { ok: true, manifest };
 }
 
 function escapeTelegramHtml(text: string): string {
@@ -846,7 +300,10 @@ function escapeTelegramHtml(text: string): string {
 
 function formatTelegramMessage(
   manifest: Manifest,
-  selection: TopicSelection,
+  brief: Brief,
+  metadata: VideoMetadata,
+  criticReview: CriticReview,
+  revised: boolean,
   autoApproved: boolean,
 ): string {
   const hook = manifest.segments[0]?.narration ?? "";
@@ -855,6 +312,10 @@ function formatTelegramMessage(
     const badge = seg.visualType === "scene_3d" && seg.props.badgeTop ? ` — ${seg.props.badgeTop}` : "";
     return `${i + 1}. <code>${escapeTelegramHtml(seg.id)}</code> [${escapeTelegramHtml(preset)}]${escapeTelegramHtml(badge)}`;
   });
+
+  const criticLabel = revised
+    ? `${criticReview.score}/10 (revised after critic)`
+    : `${criticReview.score}/10 (approved)`;
 
   const footer = autoApproved
     ? [
@@ -872,7 +333,9 @@ function formatTelegramMessage(
       ? `<b>🤖 Autopilot Short Approved &amp; Rendering</b>`
       : `<b>🎬 New Draft Short Ready</b>`,
     `<b>ID:</b> <code>${escapeTelegramHtml(manifest.videoId)}</code>`,
-    `<b>Topic:</b> ${escapeTelegramHtml(selection.topic)}`,
+    `<b>Title:</b> ${escapeTelegramHtml(metadata.title)}`,
+    `<b>Topic:</b> ${escapeTelegramHtml(brief.topic)}`,
+    `<b>Critic:</b> ${escapeTelegramHtml(criticLabel)}`,
     `<b>Hook:</b> "${escapeTelegramHtml(hook)}"`,
     "",
     `<b>Segments (${manifest.segments.length}):</b>`,
@@ -884,7 +347,10 @@ function formatTelegramMessage(
 
 async function sendTelegramNotification(
   manifest: Manifest,
-  selection: TopicSelection,
+  brief: Brief,
+  metadata: VideoMetadata,
+  criticReview: CriticReview,
+  revised: boolean,
   autoApproved: boolean,
 ): Promise<void> {
   const botToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
@@ -901,7 +367,14 @@ async function sendTelegramNotification(
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         chat_id: chatId,
-        text: formatTelegramMessage(manifest, selection, autoApproved),
+        text: formatTelegramMessage(
+          manifest,
+          brief,
+          metadata,
+          criticReview,
+          revised,
+          autoApproved,
+        ),
         parse_mode: "HTML",
         disable_web_page_preview: true,
       }),
@@ -909,13 +382,13 @@ async function sendTelegramNotification(
     });
 
     if (!response.ok) {
-      console.warn(`⚠ Telegram notification failed (HTTP ${response.status}) — continuing without failing job.`);
+      console.warn(
+        `⚠ Telegram notification failed (HTTP ${response.status}) — continuing without failing job.`,
+      );
       return;
     }
     console.log(
-      autoApproved
-        ? "✔ Telegram autopilot summary sent."
-        : "✔ Telegram draft summary sent.",
+      autoApproved ? "✔ Telegram autopilot summary sent." : "✔ Telegram draft summary sent.",
     );
   } catch (err) {
     const rawMsg = err instanceof Error ? err.message : String(err);
@@ -924,7 +397,7 @@ async function sendTelegramNotification(
   }
 }
 
-function appendNeedsAsset(ideas: TopicSelection["unmatchedRssIdeas"]): number {
+function appendNeedsAsset(ideas: UnmatchedRssIdea[]): number {
   if (ideas.length === 0) {
     return 0;
   }
@@ -956,6 +429,15 @@ function appendNeedsAsset(ideas: TopicSelection["unmatchedRssIdeas"]): number {
   return added;
 }
 
+function upsertHistoryEntry(history: TopicHistoryEntry[], entry: TopicHistoryEntry): void {
+  const existingIdx = history.findIndex((item) => item.videoId === entry.videoId);
+  if (existingIdx >= 0) {
+    history[existingIdx] = entry;
+  } else {
+    history.push(entry);
+  }
+}
+
 async function generateOneEpisode(
   options: CliOptions,
   catalog: PresetsCatalog,
@@ -966,76 +448,241 @@ async function generateOneEpisode(
   model: string,
   episodeIndex: number,
 ): Promise<{ ok: boolean; videoId?: string }> {
+  const modeLabel = options.resumeVideoId ? `, resume=${options.resumeVideoId}` : "";
   console.log(
-    `\n=== Ideating episode ${episodeIndex + 1}/${options.count} (model=${model}, dryRun=${options.dryRun}, autoApprove=${options.autoApprove}) ===`,
+    `\n=== Ideating episode ${episodeIndex + 1}/${options.count} (model=${model}, dryRun=${options.dryRun}, autoApprove=${options.autoApprove}${modeLabel}) ===`,
   );
 
-  const selectionPrompt = buildTopicSelectionPrompt(
-    catalog,
-    history,
-    rssItems,
-    episodeIndex === 0 ? options.topic : undefined,
-  );
+  // ---------------------------------------------------------------------------
+  // Stage 1/3: Researcher (produces brief.json)
+  // ---------------------------------------------------------------------------
+  let brief: Brief;
+  let unmatchedRssIdeas: UnmatchedRssIdea[] = [];
 
-  const selectionResult = await callGeminiJson<unknown>(
-    selectionPrompt,
-    "You are an automotive YouTube Shorts producer. Return ONLY valid JSON matching the requested schema.",
-    apiKey,
-    model,
-  );
-
-  const parsedSelection = topicSelectionSchema.safeParse(selectionResult.parsed);
-  if (!parsedSelection.success) {
-    throw new Error(
-      `Topic selection JSON failed validation: ${parsedSelection.error.issues
-        .map((i) => `${i.path.join(".")}: ${i.message}`)
-        .join("; ")}`,
-    );
-  }
-
-  const selection = parsedSelection.data;
-  const videoId = buildUniqueVideoId(selection.slugWords, history);
-
-  console.log(`  Selected topic : ${selection.topic}`);
-  console.log(`  Video ID       : ${videoId}`);
-  console.log(`  Source type    : ${selection.sourceType}`);
-  console.log(`  Presets target : ${selection.recommendedPresets.join(", ")}`);
-  if (selection.unmatchedRssIdeas.length > 0) {
-    console.log(`  Needs-asset    : ${selection.unmatchedRssIdeas.length} RSS idea(s) captured`);
-  }
-
-  let validatedManifest: Manifest | null = null;
-  let lastAttempt: { rawText: string; errors: string[] } | undefined;
-
-  for (let attempt = 1; attempt <= MAX_MANIFEST_ATTEMPTS; attempt += 1) {
-    console.log(`  Generating manifest (attempt ${attempt}/${MAX_MANIFEST_ATTEMPTS})...`);
-    const manifestPrompt = buildManifestPrompt(videoId, selection, catalog, lastAttempt);
-    const result = await callGeminiJson<unknown>(
-      manifestPrompt,
-      "You are a precise Remotion manifest writer. Output ONLY valid JSON matching the exact schema with zero markdown fences and zero unknown properties.",
+  if (options.resumeVideoId) {
+    const briefPath = path.join(RUNS_DIR, options.resumeVideoId, "brief.json");
+    if (!existsSync(briefPath)) {
+      throw new Error(
+        `Cannot resume "${options.resumeVideoId}": missing ${path.relative(REPO_ROOT, briefPath)}`,
+      );
+    }
+    brief = briefSchema.parse(readJsonFile<unknown>(briefPath));
+    if (brief.videoId !== options.resumeVideoId) {
+      throw new Error(
+        `Brief videoId mismatch in ${path.relative(REPO_ROOT, briefPath)}: expected "${options.resumeVideoId}", got "${brief.videoId}"`,
+      );
+    }
+    console.log(`  [1/3 Researcher] Skipped (loaded ${path.relative(REPO_ROOT, briefPath)})`);
+  } else {
+    console.log("  [1/3 Researcher] Selecting topic and building brief...");
+    const researcherResult = await runResearcherAgent({
+      rssItems,
+      topicHistory: history,
+      catalog,
+      allowedPresets,
+      runsDir: RUNS_DIR,
+      forcedTopic: episodeIndex === 0 ? options.topic : undefined,
       apiKey,
       model,
-    );
+    });
+    brief = researcherResult.brief;
+    unmatchedRssIdeas = researcherResult.unmatchedRssIdeas;
 
-    const check = validateGeneratedManifest(result.parsed, videoId, allowedPresets);
-    if (check.ok) {
-      validatedManifest = check.manifest;
-      break;
+    if (!options.dryRun) {
+      const briefPath = path.join(RUNS_DIR, brief.videoId, "brief.json");
+      writeJsonFile(briefPath, brief);
+      console.log(`  ✔ Wrote ${path.relative(REPO_ROOT, briefPath)}`);
+      if (unmatchedRssIdeas.length > 0) {
+        const added = appendNeedsAsset(unmatchedRssIdeas);
+        if (added > 0) {
+          console.log(
+            `  ✔ Appended ${added} idea(s) to ${path.relative(REPO_ROOT, NEEDS_ASSET_PATH)}`,
+          );
+        }
+      }
     }
-
-    console.warn(`  ⚠ Validation failed (${check.errors.length} issue(s)):`);
-    for (const e of check.errors) {
-      console.warn(`    - ${e}`);
-    }
-    lastAttempt = { rawText: result.rawText, errors: check.errors };
   }
 
-  if (!validatedManifest) {
-    console.error(
-      `✖ Failed to produce a valid manifest for "${videoId}" after ${MAX_MANIFEST_ATTEMPTS} attempts. No files written.`,
+  console.log(`  Topic          : ${brief.topic}`);
+  console.log(`  Video ID       : ${brief.videoId}`);
+  console.log(`  Target presets : ${brief.targetPresets.join(", ")}`);
+  if (brief.sourceHeadline) {
+    console.log(`  Source         : ${brief.sourceHeadline}`);
+  }
+  if (unmatchedRssIdeas.length > 0) {
+    console.log(`  Needs-asset    : ${unmatchedRssIdeas.length} RSS idea(s) captured`);
+  }
+
+  const runDir = path.join(RUNS_DIR, brief.videoId);
+  const draftManifestPath = path.join(runDir, "draft-manifest.json");
+  const metadataPath = path.join(runDir, "metadata.json");
+  const criticReviewPath = path.join(runDir, "critic-review.json");
+  const manifestPath = path.join(runDir, "manifest.json");
+
+  // ---------------------------------------------------------------------------
+  // Stage 2/3: Copywriter (produces draft-manifest.json & metadata.json)
+  // ---------------------------------------------------------------------------
+  let currentRawManifest: unknown;
+  let currentRawMetadata: unknown;
+  let currentManifestCheck: ManifestValidationResult;
+  let currentMetadataCheck: ReturnType<typeof metadataSchema.safeParse>;
+
+  if (options.resumeVideoId && existsSync(draftManifestPath) && existsSync(metadataPath)) {
+    currentRawManifest = readJsonFile<unknown>(draftManifestPath);
+    const loadedMetadata = readJsonFile<unknown>(metadataPath);
+    currentRawMetadata = normalizeMetadataCandidate(loadedMetadata);
+    currentManifestCheck = validateAndGuardManifest(
+      currentRawManifest,
+      brief.videoId,
+      allowedPresets,
     );
+    currentMetadataCheck = metadataSchema.safeParse(currentRawMetadata);
+    console.log(
+      `  [2/3 Copywriter] Skipped (loaded ${path.relative(REPO_ROOT, draftManifestPath)} & ${path.relative(REPO_ROOT, metadataPath)})`,
+    );
+  } else {
+    console.log("  [2/3 Copywriter] Drafting manifest and YouTube Shorts metadata...");
+    const draftResult = await runCopywriterAgent({
+      brief,
+      catalog,
+      allowedPresets,
+      apiKey,
+      model,
+    });
+    currentRawManifest = draftResult.manifestCheck.ok
+      ? draftResult.manifestCheck.manifest
+      : draftResult.rawManifest;
+    currentRawMetadata = draftResult.metadataCheck.success
+      ? draftResult.metadataCheck.data
+      : draftResult.rawMetadata;
+    currentManifestCheck = draftResult.manifestCheck;
+    currentMetadataCheck = draftResult.metadataCheck;
+
+    if (!options.dryRun) {
+      if (currentRawManifest && typeof currentRawManifest === "object") {
+        writeJsonFile(draftManifestPath, currentRawManifest);
+        console.log(`  ✔ Wrote ${path.relative(REPO_ROOT, draftManifestPath)}`);
+      }
+      if (currentMetadataCheck.success) {
+        writeJsonFile(metadataPath, currentMetadataCheck.data);
+        console.log(`  ✔ Wrote ${path.relative(REPO_ROOT, metadataPath)}`);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Stage 3/3: Critic Review (produces critic-review.json)
+  // ---------------------------------------------------------------------------
+  console.log("  [3/3 Critic] Auditing accuracy, physicalFacts, labels, and flow...");
+  const manifestForCritic = currentManifestCheck.ok
+    ? currentManifestCheck.manifest
+    : currentRawManifest;
+  const criticReview = await runCriticAgent({
+    brief,
+    draftManifest: manifestForCritic,
+    catalog,
+    apiKey,
+    model,
+  });
+
+  if (!options.dryRun) {
+    writeJsonFile(criticReviewPath, criticReview);
+    console.log(`  ✔ Wrote ${path.relative(REPO_ROOT, criticReviewPath)}`);
+  }
+
+  const criticalCount = criticReview.issues.filter((i) => i.severity === "critical").length;
+  const minorCount = criticReview.issues.filter((i) => i.severity === "minor").length;
+  console.log(
+    `  Critic result  : approved=${criticReview.approved}, score=${criticReview.score}/10 (${criticalCount} critical, ${minorCount} minor)`,
+  );
+  for (const issue of criticReview.issues) {
+    console.log(
+      `    - [${issue.severity}]${issue.segmentId ? ` (${issue.segmentId})` : ""} ${issue.problem}`,
+    );
+  }
+
+  // ---------------------------------------------------------------------------
+  // Optional single revision pass (at most 1 re-call to Copywriter)
+  // ---------------------------------------------------------------------------
+  const initialValidationErrors = [
+    ...(currentManifestCheck.ok ? [] : currentManifestCheck.errors),
+    ...collectMetadataErrors(currentMetadataCheck),
+  ];
+
+  let revised = false;
+  if (!criticReview.approved || initialValidationErrors.length > 0) {
+    revised = true;
+    const reasons: string[] = [];
+    if (!criticReview.approved) {
+      reasons.push(`${criticalCount} critical critic issue(s)`);
+    }
+    if (initialValidationErrors.length > 0) {
+      reasons.push(`${initialValidationErrors.length} validation error(s)`);
+    }
+    console.log(`  [Revision 1/1] Re-running Copywriter to fix ${reasons.join(" and ")}...`);
+
+    const revisedResult = await runCopywriterAgent({
+      brief,
+      catalog,
+      allowedPresets,
+      apiKey,
+      model,
+      revisionFeedback: {
+        criticIssues: criticReview.issues,
+        validationErrors: initialValidationErrors,
+        previousDraft: {
+          manifest: currentRawManifest,
+          metadata: currentRawMetadata,
+        },
+      },
+    });
+
+    currentRawManifest = revisedResult.manifestCheck.ok
+      ? revisedResult.manifestCheck.manifest
+      : revisedResult.rawManifest;
+    currentRawMetadata = revisedResult.metadataCheck.success
+      ? revisedResult.metadataCheck.data
+      : revisedResult.rawMetadata;
+    currentManifestCheck = revisedResult.manifestCheck;
+    currentMetadataCheck = revisedResult.metadataCheck;
+
+    if (!options.dryRun) {
+      if (currentRawManifest && typeof currentRawManifest === "object") {
+        writeJsonFile(draftManifestPath, currentRawManifest);
+        console.log(`  ✔ Updated ${path.relative(REPO_ROOT, draftManifestPath)}`);
+      }
+      if (currentMetadataCheck.success) {
+        writeJsonFile(metadataPath, currentMetadataCheck.data);
+        console.log(`  ✔ Updated ${path.relative(REPO_ROOT, metadataPath)}`);
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Final validation & Stage 5A programmatic guards
+  // ---------------------------------------------------------------------------
+  const finalManifestCheck = currentManifestCheck.ok
+    ? validateAndGuardManifest(currentManifestCheck.manifest, brief.videoId, allowedPresets)
+    : currentManifestCheck;
+  const finalMetadataCheck = currentMetadataCheck;
+
+  const finalErrors = [
+    ...(finalManifestCheck.ok ? [] : finalManifestCheck.errors),
+    ...collectMetadataErrors(finalMetadataCheck),
+  ];
+
+  if (finalErrors.length > 0 || !finalManifestCheck.ok || !finalMetadataCheck.success) {
+    console.error(
+      `✖ Final validation failed for "${brief.videoId}" (${finalErrors.length} error(s)). Final manifest.json was NOT written.`,
+    );
+    for (const err of finalErrors) {
+      console.error(`    - ${err}`);
+    }
     return { ok: false };
   }
+
+  const validatedManifest = finalManifestCheck.manifest;
+  const metadata = finalMetadataCheck.data;
 
   const presetsUsed = Array.from(
     new Set(
@@ -1049,16 +696,19 @@ async function generateOneEpisode(
   console.log(
     `✔ Manifest valid — ${validatedManifest.videoId} (${validatedManifest.segments.length} segments, ~${estSec}s est, presets: ${presetsUsed.join(", ")})`,
   );
+  console.log(`✔ Metadata valid — "${metadata.title}" (${metadata.hashtags.join(" ")})`);
 
   if (options.dryRun) {
     console.log("  [dry-run] Skipping file writes and Telegram notification.");
+    console.log(`  [dry-run] Title  : ${metadata.title}`);
+    console.log(`  [dry-run] Critic : ${criticReview.score}/10 (revised=${revised})`);
     for (const seg of validatedManifest.segments) {
       const preset = seg.visualType === "scene_3d" ? seg.props.preset : seg.visualType;
       console.log(`    - ${seg.id} [${preset}] (${countWords(seg.narration)}w): "${seg.narration}"`);
     }
-    history.push({
+    upsertHistoryEntry(history, {
       videoId: validatedManifest.videoId,
-      topic: selection.topic,
+      topic: brief.topic,
       theme: validatedManifest.theme,
       status: validatedManifest.status,
       presetsUsed,
@@ -1070,30 +720,29 @@ async function generateOneEpisode(
   const finalStatus: Manifest["status"] = options.autoApprove ? "approved" : "draft";
   const finalManifest: Manifest = { ...validatedManifest, status: finalStatus };
 
-  const manifestPath = path.join(RUNS_DIR, finalManifest.videoId, "manifest.json");
   writeJsonFile(manifestPath, finalManifest);
   console.log(`✔ Wrote ${path.relative(REPO_ROOT, manifestPath)} (status: ${finalStatus})`);
 
   const historyEntry: TopicHistoryEntry = {
     videoId: finalManifest.videoId,
-    topic: selection.topic,
+    topic: brief.topic,
     theme: finalManifest.theme,
     status: finalStatus,
     presetsUsed,
     createdAt: new Date().toISOString(),
   };
-  history.push(historyEntry);
+  upsertHistoryEntry(history, historyEntry);
   writeJsonFile(HISTORY_PATH, history);
   console.log(`✔ Updated ${path.relative(REPO_ROOT, HISTORY_PATH)} (status: ${finalStatus})`);
 
-  if (selection.unmatchedRssIdeas.length > 0) {
-    const added = appendNeedsAsset(selection.unmatchedRssIdeas);
-    if (added > 0) {
-      console.log(`✔ Appended ${added} idea(s) to ${path.relative(REPO_ROOT, NEEDS_ASSET_PATH)}`);
-    }
-  }
-
-  await sendTelegramNotification(finalManifest, selection, options.autoApprove);
+  await sendTelegramNotification(
+    finalManifest,
+    brief,
+    metadata,
+    criticReview,
+    revised,
+    options.autoApprove,
+  );
   return { ok: true, videoId: finalManifest.videoId };
 }
 
@@ -1137,7 +786,7 @@ async function main(): Promise<number> {
     : [];
 
   let rssItems: RssItem[] = [];
-  if (!options.topic || options.count > 1) {
+  if (!options.resumeVideoId && (!options.topic || options.count > 1)) {
     console.log("Fetching automotive RSS headlines...");
     rssItems = await fetchRssHeadlines();
   }

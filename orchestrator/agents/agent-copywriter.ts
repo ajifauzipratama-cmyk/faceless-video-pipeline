@@ -1,0 +1,432 @@
+import { z } from "zod";
+import { countWords, estimateManifestMs } from "../../src/lib/estimate";
+import { manifestSchema, type Manifest } from "../../src/schema/manifest";
+import { callGeminiJson } from "../lib/gemini-client";
+import { CLICHE_PHRASES, lintManifest } from "../lib/manifest-lint";
+import type { CriticIssue } from "./agent-critic";
+import type { Brief } from "./agent-researcher";
+import { DEFAULT_RATE, DEFAULT_THEME, DEFAULT_VOICE, type PresetsCatalog } from "./types";
+
+// Estimate helper runs ~2.5 wps while en-US-AndrewNeural at +4% runs faster,
+// so keep estimated bounds slightly wider for real ~42–50s Shorts output.
+const EST_MIN_TOTAL_MS = 35_000;
+const EST_MAX_TOTAL_MS = 60_000;
+const CAMERA_MOVE_CYCLE = ["orbit_slow", "zoom_in", "pan_side"] as const;
+const MAX_SFX_QUERIES_PER_VIDEO = 4;
+const FORBIDDEN_NARRATION_CHARS_RE = /[&%°=+<>×→—–*_`#~]/;
+const NON_ASCII_RE = /[^\x20-\x7E]/;
+
+export const metadataSchema = z
+  .object({
+    title: z.string().trim().min(5).max(70),
+    description: z.string().trim().min(10).max(500),
+    hashtags: z
+      .array(z.string().trim().regex(/^#[A-Za-z0-9_]+$/, "Each hashtag must start with #"))
+      .min(3)
+      .max(5)
+      .refine(
+        (tags) => tags.some((tag) => tag.toLowerCase() === "#shorts"),
+        "hashtags must include #shorts",
+      ),
+    pinnedComment: z.string().trim().min(5).max(240),
+  })
+  .strict();
+
+export type VideoMetadata = z.infer<typeof metadataSchema>;
+
+export type ManifestValidationResult =
+  | { ok: true; manifest: Manifest }
+  | { ok: false; errors: string[] };
+
+export type CopywriterRevisionFeedback = {
+  criticIssues?: CriticIssue[];
+  validationErrors?: string[];
+  previousDraft?: {
+    manifest: unknown;
+    metadata?: unknown;
+  };
+};
+
+export type RunCopywriterInput = {
+  brief: Brief;
+  catalog: PresetsCatalog;
+  allowedPresets: Set<string>;
+  apiKey: string;
+  model: string;
+  revisionFeedback?: CopywriterRevisionFeedback;
+};
+
+export type RunCopywriterOutput = {
+  rawManifest: unknown;
+  rawMetadata: unknown;
+  rawText: string;
+  manifestCheck: ManifestValidationResult;
+  metadataCheck: ReturnType<typeof metadataSchema.safeParse>;
+};
+
+export function normalizeMetadataCandidate(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return raw;
+  }
+  const obj = raw as Record<string, unknown>;
+  const normalized: Record<string, unknown> = { ...obj };
+
+  if (typeof obj.title === "string") {
+    let title = obj.title.replace(/\s+/g, " ").trim();
+    if (title.length > 70) {
+      const sliced = title.slice(0, 70);
+      const lastSpace = sliced.lastIndexOf(" ");
+      title = (lastSpace > 40 ? sliced.slice(0, lastSpace) : sliced).trim();
+      console.log(`  [guard] Trimmed metadata.title to ${title.length} chars (<= 70).`);
+    }
+    normalized.title = title;
+  }
+
+  if (Array.isArray(obj.hashtags)) {
+    const seen = new Set<string>();
+    const tags: string[] = [];
+    for (const item of obj.hashtags) {
+      if (typeof item !== "string") {
+        continue;
+      }
+      const cleanedBody = item.trim().replace(/^#+/, "").replace(/[^A-Za-z0-9_]+/g, "");
+      if (!cleanedBody) {
+        continue;
+      }
+      const tag = `#${cleanedBody}`;
+      const key = tag.toLowerCase();
+      if (seen.has(key)) {
+        continue;
+      }
+      seen.add(key);
+      tags.push(tag);
+    }
+
+    if (!seen.has("#shorts")) {
+      if (tags.length >= 5) {
+        tags[4] = "#shorts";
+      } else {
+        tags.push("#shorts");
+      }
+      console.log(`  [guard] Ensured "#shorts" is included in metadata.hashtags.`);
+    }
+
+    normalized.hashtags = tags.slice(0, 5);
+  }
+
+  return normalized;
+}
+
+export function validateAndGuardManifest(
+  candidate: unknown,
+  expectedVideoId: string,
+  allowedPresets: Set<string>,
+): ManifestValidationResult {
+  const parsed = manifestSchema.safeParse(candidate);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      errors: parsed.error.issues.map((issue) => {
+        const fieldPath = issue.path.length > 0 ? issue.path.join(".") : "(root)";
+        return `[schema] ${fieldPath}: ${issue.message}`;
+      }),
+    };
+  }
+
+  const manifest = parsed.data;
+  const errors: string[] = [];
+
+  if (manifest.videoId !== expectedVideoId) {
+    errors.push(`videoId must be "${expectedVideoId}", got "${manifest.videoId}".`);
+  }
+  if (manifest.language !== "en") {
+    errors.push(`language must be "en", got "${manifest.language}".`);
+  }
+  if (manifest.status !== "draft") {
+    errors.push(`status must be "draft", got "${manifest.status}".`);
+  }
+  if (manifest.voice !== DEFAULT_VOICE) {
+    errors.push(`voice must be "${DEFAULT_VOICE}", got "${manifest.voice}".`);
+  }
+  if (manifest.rate !== DEFAULT_RATE) {
+    errors.push(`rate must be "${DEFAULT_RATE}", got "${manifest.rate}".`);
+  }
+  if (manifest.theme !== DEFAULT_THEME) {
+    errors.push(`theme must be "${DEFAULT_THEME}", got "${manifest.theme}".`);
+  }
+  if (manifest.showSafeZone !== false) {
+    errors.push(`showSafeZone must be false.`);
+  }
+  if (
+    manifest.bgmMood !== "upbeat" &&
+    manifest.bgmMood !== "tech" &&
+    manifest.bgmMood !== "chill"
+  ) {
+    errors.push(
+      `bgmMood must be explicitly set to "upbeat", "tech", or "chill", got "${manifest.bgmMood ?? "missing"}".`,
+    );
+  }
+
+  if (manifest.segments.length < 8 || manifest.segments.length > 9) {
+    errors.push(`segments length must be 8 or 9, got ${manifest.segments.length}.`);
+  }
+
+  const cameraMoves = new Set<string>();
+
+  // Programmatic variety & SFX hygiene adjustments (avoid wasting Gemini retries)
+  let runPreset = "";
+  let runStartIdx = 0;
+  let runLength = 0;
+  let sfxQueryCount = 0;
+
+  manifest.segments.forEach((seg, idx) => {
+    const words = countWords(seg.narration);
+    if (idx === 0 && words > 16) {
+      errors.push(`segments[0] ("${seg.id}") hook has ${words} words (keep <= 16).`);
+    }
+    if (words < 7 || words > 20) {
+      errors.push(`segments[${idx}] ("${seg.id}") has ${words} words (must be 7–20 words).`);
+    }
+    if (FORBIDDEN_NARRATION_CHARS_RE.test(seg.narration)) {
+      errors.push(
+        `segments[${idx}] ("${seg.id}") narration contains forbidden symbol or markdown characters; spell them out in plain English words.`,
+      );
+    }
+    if (NON_ASCII_RE.test(seg.narration)) {
+      errors.push(
+        `segments[${idx}] ("${seg.id}") narration contains non-ASCII characters (curly quotes, dashes, symbols, or emoji); use plain ASCII only.`,
+      );
+    }
+    if (seg.visualType !== "scene_3d") {
+      errors.push(
+        `segments[${idx}] ("${seg.id}") must use visualType "scene_3d", got "${seg.visualType}".`,
+      );
+      runPreset = "";
+      runLength = 0;
+      return;
+    }
+    if (!allowedPresets.has(seg.props.preset)) {
+      errors.push(
+        `segments[${idx}] ("${seg.id}") uses disallowed preset "${seg.props.preset}". Allowed: ${Array.from(allowedPresets).join(", ")}.`,
+      );
+    }
+
+    // Track consecutive identical preset runs
+    if (seg.props.preset === runPreset) {
+      runLength += 1;
+      const prevSeg = manifest.segments[idx - 1];
+      if (
+        prevSeg &&
+        prevSeg.visualType === "scene_3d" &&
+        prevSeg.props.cameraMove === seg.props.cameraMove
+      ) {
+        const curIdx = CAMERA_MOVE_CYCLE.indexOf(seg.props.cameraMove);
+        seg.props.cameraMove = CAMERA_MOVE_CYCLE[(curIdx + 1) % CAMERA_MOVE_CYCLE.length];
+        console.log(
+          `  [guard] Diversified cameraMove on segment #${idx + 1} ("${seg.id}") to "${seg.props.cameraMove}" (same preset "${seg.props.preset}").`,
+        );
+      }
+      if (runLength === 4) {
+        errors.push(
+          `Too many consecutive segments (${runStartIdx}..${idx}) use the same preset "${seg.props.preset}". Vary presets or keep consecutive identical presets <= 3.`,
+        );
+      }
+    } else {
+      runPreset = seg.props.preset;
+      runStartIdx = idx;
+      runLength = 1;
+    }
+
+    // Cap sfxQuery to first 4 segments
+    if (seg.sfxQuery) {
+      sfxQueryCount += 1;
+      if (sfxQueryCount > MAX_SFX_QUERIES_PER_VIDEO) {
+        delete seg.sfxQuery;
+        console.log(
+          `  [guard] Trimmed extra sfxQuery on segment #${idx + 1} ("${seg.id}") to keep <= ${MAX_SFX_QUERIES_PER_VIDEO} per video.`,
+        );
+      }
+    }
+
+    cameraMoves.add(seg.props.cameraMove);
+  });
+
+  if (cameraMoves.size < 2) {
+    errors.push(`Use at least 2 distinct cameraMove values across segments for visual variety.`);
+  }
+
+  const estMs = estimateManifestMs(manifest);
+  if (estMs < EST_MIN_TOTAL_MS || estMs > EST_MAX_TOTAL_MS) {
+    errors.push(
+      `Estimated duration is ${(estMs / 1000).toFixed(1)}s; target 42–50s actual (estimated 35–60s).`,
+    );
+  }
+
+  const lintIssues = lintManifest(manifest);
+  for (const issue of lintIssues) {
+    errors.push(`[lint:${issue.level}] ${issue.segmentId ?? "(root)"}: ${issue.message}`);
+  }
+
+  if (errors.length > 0) {
+    return { ok: false, errors };
+  }
+
+  return { ok: true, manifest };
+}
+
+function buildCopywriterPrompt(
+  brief: Brief,
+  catalog: PresetsCatalog,
+  revisionFeedback?: CopywriterRevisionFeedback,
+): string {
+  const feedbackLines: string[] = [];
+  if (revisionFeedback) {
+    if (revisionFeedback.criticIssues && revisionFeedback.criticIssues.length > 0) {
+      feedbackLines.push(
+        "CRITIC ISSUES TO FIX:",
+        ...revisionFeedback.criticIssues.map(
+          (issue) =>
+            `- [${issue.severity}]${issue.segmentId ? ` (${issue.segmentId})` : ""} ${issue.problem} -> FIX: ${issue.fix}`,
+        ),
+      );
+    }
+    if (revisionFeedback.validationErrors && revisionFeedback.validationErrors.length > 0) {
+      if (feedbackLines.length > 0) {
+        feedbackLines.push("");
+      }
+      feedbackLines.push(
+        "SCHEMA / GUARD VALIDATION ERRORS TO FIX:",
+        ...revisionFeedback.validationErrors.map((err) => `- ${err}`),
+      );
+    }
+  }
+
+  const revisionSection = revisionFeedback
+    ? [
+        "",
+        "REVISION REQUIRED — FIX EVERY ISSUE BELOW WHILE KEEPING EVERYTHING ELSE STRONG:",
+        ...feedbackLines,
+        ...(revisionFeedback.previousDraft
+          ? [
+              "",
+              "PREVIOUS DRAFT JSON:",
+              JSON.stringify(revisionFeedback.previousDraft, null, 2),
+            ]
+          : []),
+      ].join("\n")
+    : "";
+
+  return [
+    `Write a complete Stage 3B manifest AND YouTube Shorts metadata for videoId "${brief.videoId}".`,
+    "",
+    "TOPIC BRIEF:",
+    JSON.stringify(brief, null, 2),
+    "",
+    "ALLOWED 3D PRESETS WITH VERIFIED physicalFacts (USE ONLY THESE EXACT preset IDs — NO glb_model, NO invented presets):",
+    JSON.stringify(catalog.presets, null, 2),
+    "",
+    "STRICT MANIFEST ROOT FIELDS (MUST MATCH EXACTLY):",
+    JSON.stringify(
+      {
+        videoId: brief.videoId,
+        language: "en",
+        status: "draft",
+        voice: DEFAULT_VOICE,
+        rate: DEFAULT_RATE,
+        theme: DEFAULT_THEME,
+        showSafeZone: false,
+        bgmMood: "upbeat | tech | chill (choose best fit)",
+        bgmVolumeDb: -18,
+        enableSfx: true,
+      },
+      null,
+      2,
+    ),
+    "",
+    "BGM MOOD RULE:",
+    "- Always set \"bgmMood\" to one of: \"upbeat\" (bright, lively explainers), \"tech\" (precision mechanics, engineering, turbo/RPM telemetry), or \"chill\" (calm, analytical explainers). Do NOT omit it or use \"none\".",
+    "",
+    "PHYSICAL ACCURACY & LABEL RULES (CRITICAL):",
+    "- STRICTLY OBEY every preset's physicalFacts above. NEVER invent tooth counts, blade counts, cylinder counts, colors, or airflow directions that contradict physicalFacts (for example, gearbox_ratio has an 8-tooth orange driver gear and a 24-tooth blue driven gear — NEVER call it a 10-tooth or 30-tooth gear).",
+    "- Technical labels (badgeTop, calloutLabel, badgeBottom) MUST match the exact mechanical direction narrated (e.g., small 8-tooth gear driving large 24-tooth gear is \"SPEED REDUCTION\" / \"TORQUE MULTIPLIER\", NEVER \"SPEED MULTIPLIER\" or \"TRIPLE RPM\").",
+    "",
+    "VISUAL VARIETY & SFX RULES:",
+    "- Avoid repeating the same preset more than 2 consecutive segments (hard maximum 3 consecutive ONLY if the topic truly requires it; 4+ consecutive identical presets will be rejected). Never force an irrelevant preset just for variety.",
+    "- Whenever 2 or more consecutive segments share the same preset, you MUST assign a different cameraMove (orbit_slow | zoom_in | pan_side) to each consecutive segment.",
+    "- Optional segment-level \"sfxQuery\" (1–3 simple lowercase English words, max 40 chars, e.g. \"engine rev\", \"car engine\", \"air hiss\", \"metal click\", \"gear shift\", \"turbo whistle\"): include on AT MOST 3–4 key segments per video (NOT every segment, to keep audio clean).",
+    "",
+    "SEGMENT & WRITING RULES:",
+    "- Write 8 or 9 segments (~42–50 seconds real TTS total at rate +4%).",
+    "- EVERY segment must use \"visualType\": \"scene_3d\" and a valid \"props.preset\" from the catalog above.",
+    "- Segment ids must be unique lowercase slugs matching /^[a-z0-9][a-z0-9_-]*$/ (e.g. \"hook\", \"problem\", \"stage-1\", ..., \"cta\").",
+    "- Narration length: 10 to 18 words per segment (hook segment MUST be <= 16 words). Never exceed 20 words.",
+    "- STRICT TTS SAFETY (plain spoken English ASCII ONLY): Every segment's narration must contain ONLY plain ASCII letters, numbers, spaces, and basic punctuation (. , ! ? ' \" - : ;). STRICTLY FORBIDDEN in narration: symbols (&, %, °, =, +, <, >, ×, →, —, –), markdown (**, *, _, `, #, ~), and emojis. Always spell symbols out as spoken words (\"and\", \"percent\", \"degrees\", \"equals\", \"plus\", \"times\", \"to\").",
+    "- Use crisp sentence punctuation (periods, commas, question marks) so word-level captions break cleanly.",
+    "- pauseAfterMs: between 150 and 240 (last segment may use 220–300).",
+    "- Zero AI fluff or clichés! Banned phrases include:",
+    `  ${CLICHE_PHRASES.join(", ")}`,
+    "- Vary preset, cameraMove (orbit_slow | zoom_in | pan_side), focusSide (both | hot | cold | shaft — mainly for turbo_cutaway), speedMode (steady | spool_up — for turbo_cutaway), boosted (boolean — for engine_piston), badgeTop (short uppercase 2–4 words), badgeBottom (short uppercase 2–4 words), and optional calloutLabel (short uppercase 1–3 words).",
+    "- Do NOT include extra unknown keys inside manifest (Zod .strict() is enabled).",
+    "- Segment 1 must be a punchy visual hook inspired by brief.hookIdea. Final segment must be a short comment-provoking question/debate inspired by brief.ctaQuestion.",
+    "",
+    "YOUTUBE SHORTS METADATA RULES:",
+    "- title: punchy, accurate, curiosity-driven, <= 70 characters, NO fake clickbait.",
+    "- description: 1–2 crisp sentences summarizing what the viewer learns.",
+    "- hashtags: 3 to 5 relevant hashtags (each starting with #), MUST include #shorts.",
+    "- pinnedComment: short engaging question aligned with the final CTA to spark comments.",
+    "",
+    "Return ONLY a single raw JSON object with this exact top-level shape:",
+    JSON.stringify(
+      {
+        manifest: { videoId: brief.videoId, "...": "full manifest object" },
+        metadata: {
+          title: "Short punchy title under 70 chars",
+          description: "Concise 1-2 sentence video summary.",
+          hashtags: ["#cars", "#engineering", "#automotive", "#shorts"],
+          pinnedComment: "Short question to spark debate in comments?",
+        },
+      },
+      null,
+      2,
+    ),
+    revisionSection,
+  ].join("\n");
+}
+
+export async function runCopywriterAgent(
+  input: RunCopywriterInput,
+): Promise<RunCopywriterOutput> {
+  const { brief, catalog, allowedPresets, apiKey, model, revisionFeedback } = input;
+  const prompt = buildCopywriterPrompt(brief, catalog, revisionFeedback);
+  const agentName = revisionFeedback ? "copywriter:revision" : "copywriter";
+
+  const result = await callGeminiJson<unknown>({
+    agentName,
+    prompt,
+    systemInstruction:
+      "You are a precise automotive scriptwriter and Remotion manifest author. Output ONLY valid JSON matching the requested { manifest, metadata } shape with zero markdown fences and zero unknown properties.",
+    apiKey,
+    model,
+    temperature: revisionFeedback ? 0.45 : 0.65,
+  });
+
+  const envelope =
+    result.parsed && typeof result.parsed === "object" && !Array.isArray(result.parsed)
+      ? (result.parsed as Record<string, unknown>)
+      : {};
+
+  const rawManifest = envelope.manifest;
+  const rawMetadata = envelope.metadata;
+
+  const manifestCheck = validateAndGuardManifest(rawManifest, brief.videoId, allowedPresets);
+  const normalizedMetadata = normalizeMetadataCandidate(rawMetadata);
+  const metadataCheck = metadataSchema.safeParse(normalizedMetadata);
+
+  return {
+    rawManifest,
+    rawMetadata: normalizedMetadata,
+    rawText: result.rawText,
+    manifestCheck,
+    metadataCheck,
+  };
+}
