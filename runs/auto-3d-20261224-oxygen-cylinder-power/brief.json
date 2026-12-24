@@ -1,0 +1,16 @@
+{
+  "videoId": "auto-3d-20261224-oxygen-cylinder-power",
+  "topic": "Why More Oxygen Inside Your Cylinder Makes Massive Horsepower",
+  "angle": "Unlocking how forcing dense, cooled air into an engine transforms fuel burn into explosive power.",
+  "targetPresets": [
+    "intercooler_flow",
+    "engine_piston"
+  ],
+  "keyFacts": [
+    "Hot air entering an intercooler is transformed into tightly packed bright blue cool air particles with vastly increased oxygen density.",
+    "The single-cylinder 4-stroke engine takes that dense oxygen stream, mixing it inside the transparent glass cylinder with fuel for a much larger combustion flash.",
+    "When boosted mode is active on the piston preset, intake air particles surge from 4 pale spheres to 12 dense bright cyan-blue spheres, driving a 1.5x cycle speed."
+  ],
+  "hookIdea": "Why does forcing cold air into your engine instantly unlock insane horsepower?",
+  "ctaQuestion": "Would you rather run massive boost on a hot day or lower boost with freezing cold intake temps?"
+}

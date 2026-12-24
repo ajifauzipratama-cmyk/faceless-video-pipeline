@@ -1,0 +1,180 @@
+{
+  "videoId": "auto-3d-20261224-oxygen-cylinder-power",
+  "language": "en",
+  "status": "draft",
+  "voice": "en-US-AndrewNeural",
+  "rate": "+4%",
+  "theme": "bright_explainer",
+  "showSafeZone": false,
+  "bgmMood": "tech",
+  "bgmVolumeDb": -18,
+  "enableSfx": true,
+  "segments": [
+    {
+      "id": "hook",
+      "narration": "Why does forcing cold air into your engine instantly unlock insane horsepower?",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "sfxQuery": "air hiss",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "intercooler_flow",
+        "badgeTop": "INTAKE AIR DENSITY",
+        "badgeBottom": "MASSIVE HORSEPOWER",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "COOL AIR FLOW",
+        "boosted": false
+      }
+    },
+    {
+      "id": "problem",
+      "narration": "Hot air entering your intake has low oxygen density, robbing your engine of potential power.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "intercooler_flow",
+        "badgeTop": "HEAT SOAK LOSS",
+        "badgeBottom": "THIN WARM AIR",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "HOT INLET",
+        "boosted": false
+      }
+    },
+    {
+      "id": "solution",
+      "narration": "An intercooler transforms hot air into tightly packed bright blue cool particles with vastly increased oxygen.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "sfxQuery": "metal click",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "intercooler_flow",
+        "badgeTop": "INTERCOOLER CORE",
+        "badgeBottom": "DENSE OXYGEN",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "COOLED PARTICLES",
+        "boosted": false
+      }
+    },
+    {
+      "id": "cylinder-intro",
+      "narration": "The single cylinder engine takes this oxygen stream, mixing it inside the glass chamber with fuel.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "FOUR STROKE ENGINE",
+        "badgeBottom": "GLASS CYLINDER",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "NORMAL INTAKE",
+        "boosted": false
+      }
+    },
+    {
+      "id": "combustion-normal",
+      "narration": "A spark plug ignites the mixture, creating a standard combustion flash that drives the piston downward.",
+      "pauseAfterMs": 190,
+      "bgOpacity": 0.35,
+      "sfxQuery": "engine rev",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "COMBUSTION FLASH",
+        "badgeBottom": "STANDARD BURN",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "POWER STROKE",
+        "boosted": false
+      }
+    },
+    {
+      "id": "turbo-boost-intro",
+      "narration": "The turbocharger spins up its compressor wheel to pack even more pressurized oxygen into the intake stream.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "sfxQuery": "turbo whistle",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "COMPRESSOR SIDE",
+        "badgeBottom": "AIR COMPRESSION",
+        "cutaway": true,
+        "cameraMove": "zoom_in",
+        "focusSide": "cold",
+        "speedMode": "spool_up",
+        "calloutLabel": "SPOOLING UP",
+        "boosted": false
+      }
+    },
+    {
+      "id": "boosted-mode",
+      "narration": "When boosted mode activates, intake air particles surge from four pale spheres to twelve dense bright cyan spheres.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "BOOSTED MODE",
+        "badgeBottom": "CYAN AIR STREAM",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "TWELVE OXYGEN PARTICLES",
+        "boosted": true
+      }
+    },
+    {
+      "id": "explosive-power",
+      "narration": "This oxygen surplus creates a massive combustion flash, driving a significantly faster cycle and extreme power output.",
+      "pauseAfterMs": 220,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "MASSIVE ENERGY",
+        "badgeBottom": "ONE POINT FIVE SPEED",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "HUGE FLASH",
+        "boosted": true
+      }
+    },
+    {
+      "id": "cta",
+      "narration": "Would you rather run massive boost on a hot day or lower boost with freezing cold intake temps?",
+      "pauseAfterMs": 250,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "intercooler_flow",
+        "badgeTop": "ENGINEERING DEBATE",
+        "badgeBottom": "DROP A COMMENT",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "AIR DENSITY",
+        "boosted": false
+      }
+    }
+  ]
+}

@@ -60,5 +60,17 @@
       "engine_piston"
     ],
     "createdAt": "2026-12-24T15:03:30.033Z"
+  },
+  {
+    "videoId": "auto-3d-20261224-oxygen-cylinder-power",
+    "topic": "Why More Oxygen Inside Your Cylinder Makes Massive Horsepower",
+    "theme": "bright_explainer",
+    "status": "draft",
+    "presetsUsed": [
+      "intercooler_flow",
+      "engine_piston",
+      "turbo_cutaway"
+    ],
+    "createdAt": "2026-12-24T17:27:07.882Z"
   }
 ]

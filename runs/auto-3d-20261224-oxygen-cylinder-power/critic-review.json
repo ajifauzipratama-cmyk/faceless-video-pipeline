@@ -1,0 +1,12 @@
+{
+  "approved": true,
+  "score": 9.5,
+  "issues": [
+    {
+      "segmentId": "problem",
+      "severity": "minor",
+      "problem": "Segments 1, 2, and 3 all use the intercooler_flow preset consecutively.",
+      "fix": "While compliant with preset usage rules (under 4 consecutive), introducing an alternate preset could improve visual variety early on."
+    }
+  ]
+}
