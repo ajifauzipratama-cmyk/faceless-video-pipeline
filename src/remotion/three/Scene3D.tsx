@@ -41,6 +41,7 @@ export type Scene3DProps = {
   imageSrc?: string;
   cardPills?: CardPill[];
   theme?: VideoTheme;
+  previewCameraAngle?: "front" | "three_quarter" | null;
 };
 
 type CameraRigProps = {
@@ -48,6 +49,7 @@ type CameraRigProps = {
   focusSide: Scene3DFocusSide;
   cameraMove: "orbit_slow" | "zoom_in" | "pan_side";
   segmentDurationInFrames: number;
+  previewCameraAngle?: "front" | "three_quarter" | null;
 };
 
 const CameraRig: React.FC<CameraRigProps> = ({
@@ -55,6 +57,7 @@ const CameraRig: React.FC<CameraRigProps> = ({
   focusSide,
   cameraMove,
   segmentDurationInFrames,
+  previewCameraAngle = null,
 }) => {
   const frame = useCurrentFrame();
   const { camera } = useThree();
@@ -62,6 +65,13 @@ const CameraRig: React.FC<CameraRigProps> = ({
   const maxFrame = Math.max(1, segmentDurationInFrames - 1);
 
   useLayoutEffect(() => {
+    if (previewCameraAngle === "three_quarter") {
+      camera.position.set(4.5, 2.45, 7.0);
+      camera.lookAt(0, 0.15, 0);
+      camera.updateMatrixWorld();
+      return;
+    }
+
     let x = 0;
     let y = 1.3;
     let z = 8.6;
@@ -128,7 +138,7 @@ const CameraRig: React.FC<CameraRigProps> = ({
     camera.position.set(x, y, z);
     camera.lookAt(lookX, lookY, 0);
     camera.updateMatrixWorld();
-  }, [camera, cameraMove, focusSide, frame, maxFrame, preset]);
+  }, [camera, cameraMove, focusSide, frame, maxFrame, preset, previewCameraAngle]);
 
   return null;
 };
@@ -357,6 +367,7 @@ export const Scene3D: React.FC<Scene3DProps> = ({
   imageSrc,
   cardPills,
   theme = "bright_explainer",
+  previewCameraAngle = null,
 }) => {
   const showPhotoCard = Boolean(imageSrc);
 
@@ -414,6 +425,7 @@ export const Scene3D: React.FC<Scene3DProps> = ({
           focusSide={showPhotoCard ? "both" : focusSide}
           cameraMove={showPhotoCard ? "orbit_slow" : cameraMove}
           segmentDurationInFrames={segmentDurationInFrames}
+          previewCameraAngle={showPhotoCard ? null : previewCameraAngle}
         />
         {!showPhotoCard ? sceneNode : null}
       </ExplainerStage3D>

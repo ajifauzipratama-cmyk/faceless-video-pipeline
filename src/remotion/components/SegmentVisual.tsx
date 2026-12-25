@@ -16,6 +16,7 @@ export type SegmentVisualProps = {
   mediaAvailable?: boolean;
   photoAvailable?: boolean;
   theme?: VideoTheme;
+  previewCameraAngle?: "front" | "three_quarter" | null;
 };
 
 export const SegmentVisual: React.FC<SegmentVisualProps> = ({
@@ -23,6 +24,7 @@ export const SegmentVisual: React.FC<SegmentVisualProps> = ({
   mediaAvailable = false,
   photoAvailable = false,
   theme = "dark_telemetry",
+  previewCameraAngle = null,
 }) => {
   const frame = useCurrentFrame();
 
@@ -47,6 +49,7 @@ export const SegmentVisual: React.FC<SegmentVisualProps> = ({
         imageSrc={photoAvailable ? segment.imageSrc : undefined}
         cardPills={segment.cardPills}
         theme={theme}
+        previewCameraAngle={previewCameraAngle}
       />
     );
   }

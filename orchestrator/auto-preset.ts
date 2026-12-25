@@ -28,7 +28,10 @@ import { resolveFfmpegTool, resolveRemotionBin } from "./lib/media-tools";
 type CliOptions = {
   component?: string;
   dryRun: boolean;
+  skipSlugs: Set<string>;
 };
+
+type PresetComplexity = "low" | "medium" | "high";
 
 type PresetFactoryHistoryEntry = {
   slug: string;
@@ -48,6 +51,21 @@ type TargetCandidate = {
   requests: string[];
 };
 
+type MultiAngleQaResult = {
+  score: number;
+  hasCriticalDefect: boolean;
+  summary: string;
+  defects: string[];
+};
+
+type VisualAttemptSnapshot = {
+  iteration: number;
+  componentCode: string;
+  frontPng: Buffer;
+  anglePng: Buffer;
+  qa: MultiAngleQaResult;
+};
+
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, "..");
@@ -61,6 +79,9 @@ const THREE_DIR = path.join(REPO_ROOT, "src", "remotion", "three");
 const PUBLIC_ACTIVE_RUN_DIR = path.join(REPO_ROOT, "public", "active-run");
 
 const MAX_TSC_RETRIES = 2;
+const MAX_VISUAL_ITERATIONS = 3;
+const PASS_VISION_SCORE = 8;
+const MIN_PR_VISION_SCORE = 6;
 const MIN_PREVIEW_BYTES = 4096;
 const SLUG_RE = /^[a-z][a-z0-9_]{1,39}$/;
 
@@ -103,6 +124,7 @@ const STOPWORDS = new Set([
 
 const generatedPresetSchema = z.object({
   componentCode: z.string().min(100),
+  complexity: z.enum(["low", "medium", "high"]).default("medium"),
   catalogEntry: z.object({
     id: z.string().trim().min(2),
     type: z.literal("procedural").default("procedural"),
@@ -130,28 +152,42 @@ const fixedCodeResponseSchema = z.object({
   componentCode: z.string().min(100),
 });
 
-const visionQaSchema = z.object({
+const multiAngleVisionQaSchema = z.object({
   score: z.number().min(1).max(10),
+  hasCriticalDefect: z.boolean(),
   summary: z.string().trim().min(5),
   defects: z.array(z.string().trim().min(2)).default([]),
 });
 
+const GEOMETRY_HELPER_DOCS = `
+Helper module: import { ... } from "./helpers/geometry";
+Exports:
+- Z_LAYER_STEP = 0.025 (minimum Z gap between coplanar stacked parts to prevent z-fighting)
+- createSpurGearShape({ teeth: number; outerRadius: number; rootRadius: number; boreRadius?: number }): THREE.Shape
+- createRingGearShape({ teeth: number; outerRadius: number; innerRootRadius: number; innerTipRadius: number }): THREE.Shape  // hollow internal ring gear with inward teeth via Shape.holes!
+- createRingShape(outerRadius: number, innerRadius: number): THREE.Shape  // hollow ring/flange/rotor
+- createVentilatedDiscShape({ outerRadius: number; innerRadius: number; holeCount: number; holeRadius: number; holeRingRadius: number }): THREE.Shape  // disc brake rotor / flywheel
+- extrudeClean(shape: THREE.Shape, depth: number, bevel?: number): THREE.ExtrudeGeometry  // Z-centered ExtrudeGeometry
+Wrap geometry creation inside useMemo(() => ..., []) and dispose geometries on unmount via useEffect cleanup when convenient.
+`.trim();
+
 function printUsage(): void {
   console.log(
     [
-      "Usage: npx tsx orchestrator/auto-preset.ts [--component <name>] [--dry-run]",
+      "Usage: npx tsx orchestrator/auto-preset.ts [--component <name>] [--skip-slugs <csv>] [--dry-run]",
       "",
       "Options:",
-      "  --component <name>   Force a specific automotive 3D component (e.g. disc_brake, camshaft)",
-      "  --dry-run            Select target & print plan without writing files or calling Gemini",
-      "  -h, --help           Show this help message",
+      "  --component <name>    Force a specific automotive 3D component (e.g. disc_brake, camshaft)",
+      "  --skip-slugs <csv>    Comma-separated preset slugs to skip in auto mode (e.g. open PR slugs)",
+      "  --dry-run             Select target & print plan without writing files or calling Gemini",
+      "  -h, --help            Show this help message",
       "",
       "Environment variables:",
-      "  GEMINI_API_KEY       (required unless --dry-run) Gemini API key sent via x-goog-api-key",
-      "  GEMINI_CODE_MODEL    (optional) Preferred Gemini model for 3D code generation",
-      "  GEMINI_MODEL         (optional) Fallback Gemini model (default: gemini-3.5-flash-lite)",
-      "  GEMINI_VISION_MODEL  (optional) Override model for Vision QA preview check",
-      "  PRESET_PR_BRANCH     (optional) Branch name recorded in runs/preset-factory-history.json",
+      "  GEMINI_API_KEY        (required unless --dry-run) Gemini API key sent via x-goog-api-key",
+      "  GEMINI_CODE_MODEL     (optional) Preferred Gemini model for 3D code generation",
+      "  GEMINI_MODEL          (optional) Fallback Gemini model (default: gemini-3.5-flash-lite)",
+      "  GEMINI_VISION_MODEL   (optional) Override model for multi-angle Vision QA & visual healing",
+      "  PRESET_PR_BRANCH      (optional) Branch name recorded in runs/preset-factory-history.json",
     ].join("\n"),
   );
 }
@@ -167,9 +203,17 @@ function parseBool(raw: string, flagName: string): boolean {
   throw new Error(`Invalid boolean value for ${flagName}: "${raw}"`);
 }
 
+function parseSkipSlugsCsv(raw: string): string[] {
+  return raw
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+}
+
 function parseArgs(argv: string[]): CliOptions | null {
   let component: string | undefined;
   let dryRun = false;
+  const skipSlugs = new Set<string>();
 
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
@@ -193,12 +237,19 @@ function parseArgs(argv: string[]): CliOptions | null {
         throw new Error("Missing value for --component");
       }
       component = val;
+    } else if (arg === "--skip-slugs") {
+      const val = argv[++i];
+      if (val !== undefined) {
+        parseSkipSlugsCsv(val).forEach((s) => skipSlugs.add(s));
+      }
+    } else if (arg.startsWith("--skip-slugs=")) {
+      parseSkipSlugsCsv(arg.slice("--skip-slugs=".length)).forEach((s) => skipSlugs.add(s));
     } else {
       throw new Error(`Unknown argument: ${arg}`);
     }
   }
 
-  return { component, dryRun };
+  return { component, dryRun, skipSlugs };
 }
 
 function writeGithubOutputs(entries: Record<string, string>): void {
@@ -263,10 +314,38 @@ export function canonicalizeMissingAsset(raw: string): { slug: string; label: st
   return { slug, label: toTitleCase(slug) };
 }
 
+function discoverOpenPrSlugs(): string[] {
+  try {
+    const res = spawnSync("gh", ["pr", "list", "--state", "open", "--json", "title"], {
+      cwd: REPO_ROOT,
+      encoding: "utf-8",
+      timeout: 8000,
+    });
+    if (res.error || res.status !== 0 || !res.stdout) {
+      return [];
+    }
+    const items = JSON.parse(res.stdout) as Array<{ title?: string }>;
+    const slugs: string[] = [];
+    for (const item of items) {
+      if (typeof item.title !== "string") {
+        continue;
+      }
+      const match = /feat\(3d\):\s*add\s+([a-z][a-z0-9_]*)\s+preset/i.exec(item.title);
+      if (match) {
+        slugs.push(match[1].toLowerCase());
+      }
+    }
+    return slugs;
+  } catch {
+    return [];
+  }
+}
+
 function selectTargetsFromNeedsAsset(
   needsAssets: NeedsAssetEntry[],
   catalogIds: Set<string>,
   prOpenedSlugs: Set<string>,
+  skipSlugs: Set<string>,
 ): TargetCandidate[] {
   const map = new Map<string, TargetCandidate>();
 
@@ -275,7 +354,7 @@ function selectTargetsFromNeedsAsset(
       continue;
     }
     const { slug, label } = canonicalizeMissingAsset(entry.missingAsset);
-    if (catalogIds.has(slug) || prOpenedSlugs.has(slug)) {
+    if (catalogIds.has(slug) || prOpenedSlugs.has(slug) || skipSlugs.has(slug)) {
       continue;
     }
     const discoveredAt = entry.discoveredAt || "";
@@ -323,7 +402,7 @@ function validateComponentCode(code: string, pascalName: string): string[] {
     errors.push(`External URL detected inside componentCode — no CDN/external assets allowed.`);
   }
   if (/\b(useLoader|TextureLoader|GLTFLoader|RGBELoader)\b/.test(code)) {
-    errors.push(`Forbidden asset loader detected — use primitive Three.js geometries only.`);
+    errors.push(`Forbidden asset loader detected — use primitive/extruded Three.js geometries only.`);
   }
   if (/\bfetch\s*\(/.test(code)) {
     errors.push(`Forbidden fetch() call detected inside 3D component.`);
@@ -332,12 +411,15 @@ function validateComponentCode(code: string, pascalName: string): string[] {
     errors.push(`Forbidden import from three/examples detected.`);
   }
 
+  const allowedImports = new Set(["react", "remotion", "three", "./helpers/geometry"]);
   const importRe = /^\s*import\s+(?:type\s+)?(?:[\s\S]*?from\s+)?["']([^"']+)["']/gm;
   let match: RegExpExecArray | null;
   while ((match = importRe.exec(code)) !== null) {
     const mod = match[1];
-    if (mod !== "react" && mod !== "remotion" && mod !== "three") {
-      errors.push(`Disallowed import "${mod}". Only "react", "remotion", and "three" are allowed.`);
+    if (!allowedImports.has(mod)) {
+      errors.push(
+        `Disallowed import "${mod}". Only "react", "remotion", "three", and "./helpers/geometry" are allowed.`,
+      );
     }
   }
 
@@ -405,7 +487,10 @@ function buildGenerationPrompt(
     "EXISTING CATALOG IDS (do NOT duplicate):",
     JSON.stringify(existingCatalog.presets.map((p) => p.id)),
     "",
-    "REFERENCE PRESET 1 (GearboxRatio3D.tsx — follow this exact style & imports):",
+    "REQUIRED GEOMETRY HELPER LIBRARY (`./helpers/geometry`):",
+    GEOMETRY_HELPER_DOCS,
+    "",
+    "REFERENCE PRESET 1 (GearboxRatio3D.tsx — follow this exact style):",
     "```tsx",
     gearboxRef.trim(),
     "```",
@@ -415,26 +500,32 @@ function buildGenerationPrompt(
     intercoolerRef.trim(),
     "```",
     "",
-    "STRICT COMPONENT RULES:",
+    "STRICT COMPONENT QUALITY RULES:",
     `- Export signature MUST be: \`export const ${pascalName}: React.FC = () => { ... };\` (zero required props).`,
-    `- Imports allowed ONLY from "react", "remotion", and optionally "three".`,
+    `- Imports allowed ONLY from "react", "remotion", "three", and "./helpers/geometry".`,
+    "- **MANDATORY:** Import and use helpers from `./helpers/geometry` (`createSpurGearShape`, `createRingGearShape`, `createRingShape`, `createVentilatedDiscShape`, `extrudeClean`, `Z_LAYER_STEP`) whenever building gears, ring gears (MUST be hollow!), rings, brake discs, flanges, or extruded plates — NEVER fake gears or ring gears with plain solid cylinders!",
+    "- Tilt the main assembly `<group>` by default (e.g. `rotation={[0.32, -0.38, 0]}`, ~18–22°) so 3D depth is unmistakable even in the front view.",
+    "- **NO pitch black materials:** minimum steel-gray luminance `#334155` / `#475569` / `#64748B` so shading stays legible on the bright studio background. Use consistent functional colors (`#F97316` orange, `#2563EB` / `#38BDF8` blue/cyan, `#CBD5E1` aluminum, `#DC2626` red caliper/heat, `#F59E0B` amber).",
+    "- Keep at least `Z_LAYER_STEP` (`0.025`) spacing between coplanar stacked faces to prevent z-fighting.",
     "- ALL animation MUST be deterministic using `useCurrentFrame()` and `useVideoConfig().fps` from \"remotion\". NEVER use `useFrame`.",
-    "- Use ONLY primitive Three.js / R3F geometries (`boxGeometry`, `cylinderGeometry`, `torusGeometry`, `sphereGeometry`, `coneGeometry`, `ringGeometry`) with crisp stylized `meshStandardMaterial` colors.",
     "- NO external URLs, NO textures, NO GLB loaders, NO `useLoader`, NO `fetch`, NO `three/examples`.",
-    "- Keep polygon counts lightweight for CPU `--gl=swangle` rendering (segments <= 32–40, <= ~80 total meshes).",
+    "- Keep polygon counts lightweight for CPU `--gl=swangle` rendering.",
     "- Center the assembly around (0, 0, 0) fitting roughly inside x/y/z ∈ [-1.5, 1.5] so it sits cleanly above the podium in `ExplainerStage3D` (`group position={[0, 0.35, 0]}`).",
-    "- Strict TypeScript (`strict: true`, `noUnusedLocals: true`): zero unused imports/variables, explicit parameter types.",
-    "- Visually unmistakable silhouette from front 3/4 view (`camera={[0, 1.3, 8.6]}`, `lookAt={[0, 0.15, 0]}`): use bold contrasting engineering colors (e.g. orange `#F97316`, blue `#2563EB`, cyan `#0EA5E9`, silver `#CBD5E1`, slate `#334155`, amber `#F59E0B`).",
+    "- Strict TypeScript (`strict: true`, `noUnusedLocals: true`): zero unused imports or variables.",
+    "",
+    "COMPLEXITY CLASSIFICATION:",
+    '- Set `complexity` accurately: "low" (simple single-unit parts like disc_brake, spark_plug), "medium" (articulated assemblies like camshaft, coilover_suspension), or "high" (complex multi-gear mechanisms like planetary_gear, awd_differential, dual_clutch).',
     "",
     "CATALOG & PREVIEW RULES:",
     `- \`catalogEntry.id\` MUST be "${target.slug}".`,
-    "- `catalogEntry.physicalFacts` (2–6 strings) MUST accurately describe ONLY the real geometry, counts, colors, and motions present in `componentCode`.",
+    "- `catalogEntry.physicalFacts` (2–6 strings) MUST accurately describe ONLY real geometry, counts, colors, and motions present in `componentCode`.",
     "- `previewSegment`: crisp uppercase `badgeTop` (2–3 words), optional `calloutLabel` (1–3 words), and `badgeBottom` (2–3 words).",
     "",
     "Return ONLY valid JSON matching:",
     JSON.stringify(
       {
-        componentCode: `import React from "react";\nimport { useCurrentFrame, useVideoConfig } from "remotion";\n\nexport const ${pascalName}: React.FC = () => {\n  ...\n};\n`,
+        componentCode: `import React, { useMemo } from "react";\nimport { useCurrentFrame, useVideoConfig } from "remotion";\nimport { extrudeClean, Z_LAYER_STEP } from "./helpers/geometry";\n\nexport const ${pascalName}: React.FC = () => {\n  ...\n};\n`,
+        complexity: "medium",
         catalogEntry: {
           id: target.slug,
           type: "procedural",
@@ -470,20 +561,53 @@ function buildGenerationPrompt(
   ].join("\n");
 }
 
-function buildFixPrompt(
+function buildCompileFixPrompt(
   pascalName: string,
   currentCode: string,
   errors: string,
 ): string {
   return [
     `Fix all TypeScript / static-check errors in \`src/remotion/three/${pascalName}.tsx\`.`,
-    "Keep the exact same 3D design and exported symbol `export const " + pascalName + ": React.FC = () => { ... }`.",
-    "STRICT RULES: no `useFrame`, no external URLs, no loaders, no unused variables, only imports from `react`, `remotion`, `three`.",
+    `Keep the exact same 3D design and exported symbol \`export const ${pascalName}: React.FC = () => { ... }\`.`,
+    'STRICT RULES: no `useFrame`, no external URLs, no loaders, no unused variables, only imports from `react`, `remotion`, `three`, `./helpers/geometry`.',
     "",
     "ERRORS TO FIX:",
     errors.slice(0, 4000),
     "",
     "CURRENT COMPONENT CODE:",
+    "```tsx",
+    currentCode,
+    "```",
+    "",
+    'Return ONLY JSON: { "componentCode": "..." }',
+  ].join("\n");
+}
+
+function buildVisualHealPrompt(
+  target: TargetCandidate,
+  pascalName: string,
+  currentCode: string,
+  qa: MultiAngleQaResult,
+): string {
+  return [
+    `You are upgrading \`src/remotion/three/${pascalName}.tsx\` ("${target.label}") to fix visual defects visible in the attached FRONT and 3/4 OBLIQUE ANGLE preview renders.`,
+    "",
+    `CURRENT VISION QA SCORE: ${qa.score}/10 (hasCriticalDefect=${qa.hasCriticalDefect})`,
+    `SUMMARY: ${qa.summary}`,
+    "DEFECTS TO FIX:",
+    ...(qa.defects.length > 0 ? qa.defects.map((d) => `- ${d}`) : ["- Improve silhouette clarity, depth, and contrast."]),
+    "",
+    "GEOMETRY HELPERS AVAILABLE (`./helpers/geometry`):",
+    GEOMETRY_HELPER_DOCS,
+    "",
+    "UPGRADE GUIDELINES:",
+    "- Use `createSpurGearShape`, `createRingGearShape` (hollow with inward teeth!), `createRingShape`, `createVentilatedDiscShape`, and `extrudeClean` instead of plain cylinders.",
+    "- Increase `Z_LAYER_STEP` spacing wherever layers overlap or z-fight.",
+    "- Avoid pitch black (use `#334155` / `#475569` / `#64748B` or brighter steel/aluminum colors + bold accents `#F97316`, `#2563EB`, `#38BDF8`, `#DC2626`, `#F59E0B`).",
+    "- Tilt main `<group>` (~`rotation={[0.32, -0.38, 0]}`) and keep everything within `[-1.5, 1.5]` so it sits cleanly above the podium without clipping or colliding with top/bottom pills.",
+    "- Keep `export const " + pascalName + ": React.FC = () => { ... }` deterministic with `useCurrentFrame()` (NO `useFrame`, NO external URLs, NO unused vars).",
+    "",
+    "CURRENT CODE:",
     "```tsx",
     currentCode,
     "```",
@@ -519,7 +643,6 @@ function ensurePreviewAudio(audioPath: string): void {
     return;
   }
 
-  // Fallback for Remotion's bundled FFmpeg (which omits lavfi anullsrc)
   const generated = ensureAudioAssets({ repoRoot: REPO_ROOT });
   if (existsSync(generated.bgmPlaceholder)) {
     copyFileSync(generated.bgmPlaceholder, audioPath);
@@ -560,7 +683,7 @@ function buildPreviewTimeline(
     bgmVolumeDb: -18,
     enableSfx: false,
     boundarySource: "fallback",
-    totalDurationInFrames: 90,
+    totalDurationInFrames: 120,
     segments: [
       {
         id: "preview",
@@ -580,9 +703,9 @@ function buildPreviewTimeline(
         pauseAfterMs: 200,
         bgOpacity: 0.35,
         audioPath: "active-run/audio/preview.mp3",
-        audioDurationMs: 2800,
+        audioDurationMs: 3800,
         startFrame: 0,
-        durationInFrames: 90,
+        durationInFrames: 120,
         captionSource: "fallback",
         captions,
       },
@@ -590,25 +713,24 @@ function buildPreviewTimeline(
   };
 }
 
-function renderPreviewStill(
+function renderPreviewStills(
   slug: string,
   previewSegment: z.infer<typeof generatedPresetSchema>["previewSegment"],
-  outPngPath: string,
-): void {
-  mkdirSync(path.dirname(outPngPath), { recursive: true });
+  previewDir: string,
+): { frontPngPath: string; anglePngPath: string } {
+  mkdirSync(previewDir, { recursive: true });
+  const frontPngPath = path.join(previewDir, "preview-front.png");
+  const anglePngPath = path.join(previewDir, "preview-angle.png");
+
   rmSync(PUBLIC_ACTIVE_RUN_DIR, { recursive: true, force: true });
   ensurePreviewAudio(path.join(PUBLIC_ACTIVE_RUN_DIR, "audio", "preview.mp3"));
-  const timeline = buildPreviewTimeline(slug, previewSegment);
-  writeJsonFile(path.join(PUBLIC_ACTIVE_RUN_DIR, "timeline.json"), timeline);
+  writeJsonFile(
+    path.join(PUBLIC_ACTIVE_RUN_DIR, "timeline.json"),
+    buildPreviewTimeline(slug, previewSegment),
+  );
 
   const remotion = resolveRemotionBin(REPO_ROOT);
   const bundleDir = mkdtempSync(path.join(os.tmpdir(), "faceless-preset-preview-"));
-  const inputProps = JSON.stringify({
-    timelineSrc: "active-run/timeline.json",
-    timeline: null,
-    showSafeZone: false,
-    mediaAvailability: {},
-  });
 
   try {
     const bundleRes = spawnSync(
@@ -630,32 +752,48 @@ function renderPreviewStill(
       );
     }
 
-    const stillRes = spawnSync(
-      remotion.cmd,
-      [
-        ...remotion.prefixArgs,
-        "still",
-        bundleDir,
-        "Short9x16",
-        outPngPath,
-        "--frame=45",
-        "--gl=swangle",
-        `--props=${inputProps}`,
-      ],
-      { cwd: REPO_ROOT, stdio: "inherit" },
-    );
-    if (stillRes.error || stillRes.status !== 0) {
-      throw new Error(
-        `remotion still failed (${stillRes.error?.message ?? `exit ${stillRes.status}`})`,
+    const shots: Array<{ label: string; frame: number; outPath: string; angle: "front" | "three_quarter" | null }> = [
+      { label: "front", frame: 45, outPath: frontPngPath, angle: null },
+      { label: "three_quarter", frame: 65, outPath: anglePngPath, angle: "three_quarter" },
+    ];
+
+    for (const shot of shots) {
+      const inputProps = JSON.stringify({
+        timelineSrc: "active-run/timeline.json",
+        timeline: null,
+        showSafeZone: false,
+        mediaAvailability: {},
+        previewCameraAngle: shot.angle,
+      });
+
+      const stillRes = spawnSync(
+        remotion.cmd,
+        [
+          ...remotion.prefixArgs,
+          "still",
+          bundleDir,
+          "Short9x16",
+          shot.outPath,
+          `--frame=${shot.frame}`,
+          "--gl=swangle",
+          `--props=${inputProps}`,
+        ],
+        { cwd: REPO_ROOT, stdio: "inherit" },
       );
+      if (stillRes.error || stillRes.status !== 0) {
+        throw new Error(
+          `remotion still (${shot.label}) failed (${stillRes.error?.message ?? `exit ${stillRes.status}`})`,
+        );
+      }
+      if (!existsSync(shot.outPath) || statSync(shot.outPath).size <= MIN_PREVIEW_BYTES) {
+        throw new Error(`Preview image (${shot.label}) missing or too small: ${shot.outPath}`);
+      }
     }
   } finally {
     rmSync(bundleDir, { recursive: true, force: true });
   }
 
-  if (!existsSync(outPngPath) || statSync(outPngPath).size <= MIN_PREVIEW_BYTES) {
-    throw new Error(`Preview image missing or too small: ${outPngPath}`);
-  }
+  return { frontPngPath, anglePngPath };
 }
 
 function recordHistory(entry: PresetFactoryHistoryEntry): void {
@@ -671,42 +809,110 @@ function recordHistory(entry: PresetFactoryHistoryEntry): void {
   writeJsonFile(HISTORY_PATH, existing);
 }
 
-async function runPresetVisionQa(
-  pngPath: string,
+async function runMultiAngleVisionQa(
+  frontPng: Buffer,
+  anglePng: Buffer,
   target: TargetCandidate,
   physicalFacts: string[],
   apiKey: string,
-): Promise<{ score: number; summary: string; defects: string[] }> {
-  const base64 = readFileSync(pngPath).toString("base64");
+): Promise<MultiAngleQaResult> {
   const prompt = [
-    `Inspect this rendered 9:16 preview frame of a newly generated procedural 3D preset for "${target.label}" (slug: "${target.slug}").`,
+    `Inspect these TWO 9:16 preview renders (FRONT view and 3/4 OBLIQUE ANGLE view) of a procedural 3D preset for "${target.label}" (slug: "${target.slug}").`,
     "Intended physical facts:",
     ...physicalFacts.map((f) => `- ${f}`),
     "",
-    "Evaluate honestly:",
-    "1. Is the 3D model clearly visible, intact, and positioned cleanly above the podium?",
-    "2. Is the frame NOT blank, solid white, missing geometry, or severely clipped/cut off?",
-    "3. Are parts free from severe overlapping/broken clipping?",
-    `4. Is it recognizable as a stylized "${target.label}"?`,
+    "STRICT EVALUATION CRITERIA:",
+    "1. Clearly recognizable as the target mechanical component (NOT a plain solid cylinder or featureless disc).",
+    "2. Clear 3D depth and volume visible in the 3/4 oblique angle view (NOT flat/paper-thin).",
+    "3. Zero z-fighting (no flickering/striped overlapping coplanar surfaces).",
+    "4. Good material contrast and shading (NOT pitch black or washed out white).",
+    "5. Clean framing above the podium — NOT clipped off edges and NOT colliding with top/bottom badge pills.",
     "",
-    'Return ONLY valid JSON: { "score": 1-10, "summary": "1-2 sentences", "defects": ["short defect if any"] }',
+    "Set `hasCriticalDefect: true` if ANY of: blank/missing geometry, severe z-fighting, pitch-black silhouette, flat featureless disc/cylinder, severe clipping/badge collision, or unrecognizable component.",
+    "",
+    "Return ONLY valid JSON:",
+    '{ "score": 1-10, "hasCriticalDefect": false, "summary": "1-2 sentences", "defects": ["specific visual defect if any"] }',
   ].join("\n");
 
   const res = await generateGeminiJsonWithImages<unknown>({
     agentName: "preset-vision-qa",
     prompt,
-    images: [{ mimeType: "image/png", dataBase64: base64, label: `3D Preview: ${target.slug}` }],
+    images: [
+      { mimeType: "image/png", dataBase64: frontPng.toString("base64"), label: "View 1: Front view (frame 45)" },
+      { mimeType: "image/png", dataBase64: anglePng.toString("base64"), label: "View 2: 3/4 oblique angle view (frame 65)" },
+    ],
     systemInstruction:
-      "You are a strict 3D graphics QA reviewer. Never inflate scores. Return ONLY valid JSON.",
+      "You are a strict 3D graphics QA reviewer. Evaluate both camera angles honestly and never inflate scores. Return ONLY valid JSON.",
     apiKey,
     temperature: 0.2,
   });
 
-  const parsed = visionQaSchema.safeParse(res.parsed);
+  const parsed = multiAngleVisionQaSchema.safeParse(res.parsed);
   if (!parsed.success) {
-    throw new Error(`Vision QA JSON invalid: ${parsed.error.message}`);
+    throw new Error(`Multi-angle Vision QA JSON invalid: ${parsed.error.message}`);
   }
   return parsed.data;
+}
+
+function isBetterAttempt(candidate: VisualAttemptSnapshot, currentBest: VisualAttemptSnapshot | null): boolean {
+  if (!currentBest) {
+    return true;
+  }
+  if (candidate.qa.score !== currentBest.qa.score) {
+    return candidate.qa.score > currentBest.qa.score;
+  }
+  return !candidate.qa.hasCriticalDefect && currentBest.qa.hasCriticalDefect;
+}
+
+async function ensureComponentCompiles(params: {
+  componentFilePath: string;
+  pascalName: string;
+  initialCode: string;
+  apiKey: string;
+  codeModel: string;
+}): Promise<{ ok: true; code: string } | { ok: false; error: string }> {
+  const { componentFilePath, pascalName, apiKey, codeModel } = params;
+  let code = params.initialCode;
+  writeFileSync(componentFilePath, `${code.trim()}\n`, "utf-8");
+
+  let lastError = "";
+  for (let attempt = 0; attempt <= MAX_TSC_RETRIES; attempt += 1) {
+    const staticErrors = validateComponentCode(code, pascalName);
+    if (staticErrors.length === 0) {
+      const tsc = runTscCheck();
+      if (tsc.ok) {
+        return { ok: true, code };
+      }
+      lastError = tsc.output;
+    } else {
+      lastError = staticErrors.join("\n");
+    }
+
+    if (attempt < MAX_TSC_RETRIES) {
+      console.warn(
+        `  ⚠ Compile/static check failed (attempt ${attempt + 1}/${MAX_TSC_RETRIES + 1}); requesting Gemini fix...`,
+      );
+      console.warn(lastError.slice(0, 600));
+      const fixRes = await callGeminiJson<unknown>({
+        agentName: `preset-factory:fix-${attempt + 1}`,
+        prompt: buildCompileFixPrompt(pascalName, code, lastError),
+        systemInstruction:
+          "Fix TypeScript and static-check errors cleanly. Return ONLY valid JSON with componentCode.",
+        apiKey,
+        model: codeModel,
+        temperature: 0.2,
+      });
+      const parsedFix = fixedCodeResponseSchema.safeParse(fixRes.parsed);
+      if (!parsedFix.success) {
+        lastError = `Fix response invalid JSON: ${parsedFix.error.message}`;
+        continue;
+      }
+      code = parsedFix.data.componentCode;
+      writeFileSync(componentFilePath, `${code.trim()}\n`, "utf-8");
+    }
+  }
+
+  return { ok: false, error: lastError };
 }
 
 async function main(): Promise<number> {
@@ -716,7 +922,7 @@ async function main(): Promise<number> {
   } catch (err) {
     console.error(`✖ ${err instanceof Error ? err.message : String(err)}`);
     printUsage();
-    writeGithubOutputs({ created: "false" });
+    writeGithubOutputs({ created: "false", rejected: "false" });
     return 2;
   }
 
@@ -733,12 +939,19 @@ async function main(): Promise<number> {
     history.filter((h) => h.status === "pr_opened").map((h) => h.slug),
   );
 
+  const effectiveSkipSlugs = new Set<string>(options.skipSlugs);
+  if (!options.component && !options.dryRun) {
+    for (const prSlug of discoverOpenPrSlugs()) {
+      effectiveSkipSlugs.add(prSlug);
+    }
+  }
+
   let target: TargetCandidate;
   if (options.component) {
     const { slug, label } = canonicalizeMissingAsset(options.component);
     if (catalogIds.has(slug)) {
       console.error(`✖ Preset "${slug}" already exists in src/config/presets-catalog.json.`);
-      writeGithubOutputs({ created: "false" });
+      writeGithubOutputs({ created: "false", rejected: "false" });
       return 1;
     }
     target = {
@@ -752,12 +965,20 @@ async function main(): Promise<number> {
     const needsAssets = existsSync(NEEDS_ASSET_PATH)
       ? readJsonFile<NeedsAssetEntry[]>(NEEDS_ASSET_PATH)
       : [];
-    const ranked = selectTargetsFromNeedsAsset(needsAssets, catalogIds, prOpenedSlugs);
+    if (effectiveSkipSlugs.size > 0) {
+      console.log(`Skipping slugs (open PRs / --skip-slugs): ${Array.from(effectiveSkipSlugs).sort().join(", ")}`);
+    }
+    const ranked = selectTargetsFromNeedsAsset(
+      needsAssets,
+      catalogIds,
+      prOpenedSlugs,
+      effectiveSkipSlugs,
+    );
     if (ranked.length === 0) {
       console.log(
-        "No pending new 3D component candidates in runs/needs-asset.json (all already registered or pr_opened).",
+        "No pending new 3D component candidates in runs/needs-asset.json (all registered, pr_opened, or skipped).",
       );
-      writeGithubOutputs({ created: "false" });
+      writeGithubOutputs({ created: "false", rejected: "false" });
       return 0;
     }
     target = ranked[0];
@@ -778,15 +999,20 @@ async function main(): Promise<number> {
   console.log(`  requests   : ${target.requests.join(" | ")}`);
 
   if (options.dryRun) {
-    console.log("\n[DRY-RUN] Skipping Gemini code generation, file writes, tsc, and render.");
-    writeGithubOutputs({ created: "false", slug: target.slug, component: pascalName });
+    console.log("\n[DRY-RUN] Skipping Gemini code generation, file writes, tsc, and multi-angle render.");
+    writeGithubOutputs({
+      created: "false",
+      rejected: "false",
+      slug: target.slug,
+      component: pascalName,
+    });
     return 0;
   }
 
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     console.error("✖ Missing required environment variable: GEMINI_API_KEY.");
-    writeGithubOutputs({ created: "false" });
+    writeGithubOutputs({ created: "false", rejected: "false" });
     return 1;
   }
 
@@ -803,7 +1029,7 @@ async function main(): Promise<number> {
     agentName: "preset-factory",
     prompt: buildGenerationPrompt(target, pascalName, gearboxRef, intercoolerRef, catalog),
     systemInstruction:
-      "You are a senior React Three Fiber / Remotion 3D engineer. Produce clean, deterministic, lightweight primitive 3D components with zero external assets and strict TypeScript types. Return ONLY valid JSON.",
+      "You are a senior React Three Fiber / Remotion 3D engineer. Use ./helpers/geometry for accurate mechanical shapes, avoid pitch black, keep Z layers separated, animate deterministically via useCurrentFrame(), and return ONLY valid JSON.",
     apiKey,
     model: codeModel,
     temperature: 0.35,
@@ -822,11 +1048,12 @@ async function main(): Promise<number> {
       updatedAt: new Date().toISOString(),
       error: `schema: ${errMsg}`,
     });
-    writeGithubOutputs({ created: "false" });
+    writeGithubOutputs({ created: "false", rejected: "false" });
     return 1;
   }
 
-  let componentCode = parsedGen.data.componentCode;
+  let candidateCode = parsedGen.data.componentCode;
+  const complexity: PresetComplexity = parsedGen.data.complexity;
   const normalizedCatalogEntry = {
     ...parsedGen.data.catalogEntry,
     id: target.slug,
@@ -835,7 +1062,7 @@ async function main(): Promise<number> {
   };
   const previewSegment = parsedGen.data.previewSegment;
 
-  // Snapshot original files so we can roll back cleanly if compilation or render fails.
+  // Snapshot original files so we can roll back cleanly on failure or low-quality rejection.
   const origManifestSchema = readFileSync(MANIFEST_SCHEMA_PATH, "utf-8");
   const origScene3D = readFileSync(SCENE_3D_PATH, "utf-8");
   const origCatalogRaw = readFileSync(CATALOG_PATH, "utf-8");
@@ -850,107 +1077,194 @@ async function main(): Promise<number> {
   };
 
   try {
-    console.log("\n[2/4] Registering preset & verifying TypeScript (npx tsc --noEmit)...");
-    writeFileSync(componentFilePath, `${componentCode.trim()}\n`, "utf-8");
+    console.log(`\n[2/4] Registering ${target.slug} (complexity=${complexity}) & running visual self-healing loop (max ${MAX_VISUAL_ITERATIONS} iterations)...`);
     writeFileSync(MANIFEST_SCHEMA_PATH, patchManifestSchema(origManifestSchema, target.slug), "utf-8");
     writeFileSync(SCENE_3D_PATH, patchScene3D(origScene3D, target.slug, pascalName), "utf-8");
-
     const updatedCatalog: PresetsCatalog = {
       ...catalog,
       presets: [...catalog.presets, normalizedCatalogEntry],
     };
     writeJsonFile(CATALOG_PATH, updatedCatalog);
 
-    let verified = false;
-    let lastError = "";
-    for (let attempt = 0; attempt <= MAX_TSC_RETRIES; attempt += 1) {
-      const staticErrors = validateComponentCode(componentCode, pascalName);
-      if (staticErrors.length === 0) {
-        const tsc = runTscCheck();
-        if (tsc.ok) {
-          verified = true;
-          console.log(`✔ TypeScript & static checks passed (attempt ${attempt + 1}).`);
+    const previewDir = path.join(REPO_ROOT, "runs", `preset-preview-${target.slug}`);
+    const frontPngPath = path.join(previewDir, "preview-front.png");
+    const anglePngPath = path.join(previewDir, "preview-angle.png");
+    const resultJsonPath = path.join(previewDir, "result.json");
+
+    let bestAttempt: VisualAttemptSnapshot | null = null;
+    let iterationsUsed = 0;
+
+    for (let iter = 1; iter <= MAX_VISUAL_ITERATIONS; iter += 1) {
+      iterationsUsed = iter;
+      console.log(`\n  --- Visual iteration ${iter}/${MAX_VISUAL_ITERATIONS} ---`);
+
+      const compiled = await ensureComponentCompiles({
+        componentFilePath,
+        pascalName,
+        initialCode: candidateCode,
+        apiKey,
+        codeModel,
+      });
+
+      if (!compiled.ok) {
+        if (bestAttempt) {
+          console.warn(
+            `  ⚠ Iteration ${iter} failed to compile; stopping loop and keeping best attempt #${bestAttempt.iteration} (${bestAttempt.qa.score}/10).`,
+          );
           break;
         }
-        lastError = tsc.output;
-      } else {
-        lastError = staticErrors.join("\n");
+        throw new Error(`TypeScript/static verification failed:\n${compiled.error.slice(0, 1200)}`);
+      }
+      candidateCode = compiled.code;
+      console.log(`  ✔ TypeScript & static checks passed.`);
+
+      console.log(`  Rendering 2-angle previews (front + 3/4 oblique)...`);
+      renderPreviewStills(target.slug, previewSegment, previewDir);
+      const frontBuf = readFileSync(frontPngPath);
+      const angleBuf = readFileSync(anglePngPath);
+      console.log(
+        `  ✔ Rendered preview-front.png (${Math.round(frontBuf.length / 1024)} KB) & preview-angle.png (${Math.round(angleBuf.length / 1024)} KB)`,
+      );
+
+      let qa: MultiAngleQaResult;
+      try {
+        qa = await runMultiAngleVisionQa(
+          frontBuf,
+          angleBuf,
+          target,
+          normalizedCatalogEntry.physicalFacts,
+          apiKey,
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        console.warn(`  ⚠ Multi-angle Vision QA failed (${msg}).`);
+        qa = {
+          score: 0,
+          hasCriticalDefect: true,
+          summary: "Vision QA unavailable.",
+          defects: [`Vision QA error: ${msg.slice(0, 180)}`],
+        };
       }
 
-      if (attempt < MAX_TSC_RETRIES) {
-        console.warn(
-          `  ⚠ Verification failed (attempt ${attempt + 1}/${MAX_TSC_RETRIES + 1}); requesting Gemini fix...`,
-        );
-        console.warn(lastError.slice(0, 800));
-        const fixRes = await callGeminiJson<unknown>({
-          agentName: `preset-factory:fix-${attempt + 1}`,
-          prompt: buildFixPrompt(pascalName, componentCode, lastError),
+      console.log(
+        `  Vision QA (iter ${iter}): ${qa.score}/10 (critical=${qa.hasCriticalDefect}) — ${qa.summary}`,
+      );
+      if (qa.defects.length > 0) {
+        console.log(`    defects: ${qa.defects.join(" | ")}`);
+      }
+
+      const snapshot: VisualAttemptSnapshot = {
+        iteration: iter,
+        componentCode: candidateCode,
+        frontPng: frontBuf,
+        anglePng: angleBuf,
+        qa,
+      };
+      if (isBetterAttempt(snapshot, bestAttempt)) {
+        bestAttempt = snapshot;
+        console.log(`  ★ New best attempt: iteration #${iter} (${qa.score}/10)`);
+      }
+
+      if (qa.score >= PASS_VISION_SCORE && !qa.hasCriticalDefect) {
+        console.log(`  ✔ Passed quality gate (${qa.score}/10, no critical defects) — stopping early!`);
+        break;
+      }
+
+      if (iter < MAX_VISUAL_ITERATIONS) {
+        console.log(`  ↻ Sending both previews + defects back to Gemini for visual self-healing...`);
+        const healRes = await generateGeminiJsonWithImages<unknown>({
+          agentName: `preset-factory:visual-heal-${iter}`,
+          prompt: buildVisualHealPrompt(target, pascalName, candidateCode, qa),
+          images: [
+            { mimeType: "image/png", dataBase64: frontBuf.toString("base64"), label: "Current Front View" },
+            { mimeType: "image/png", dataBase64: angleBuf.toString("base64"), label: "Current 3/4 Angle View" },
+          ],
           systemInstruction:
-            "Fix TypeScript and static-check errors cleanly. Return ONLY valid JSON with componentCode.",
+            "You are a senior React Three Fiber 3D engineer refining a procedural automotive model based on visual QA screenshots. Return ONLY valid JSON with componentCode.",
           apiKey,
           model: codeModel,
-          temperature: 0.2,
+          temperature: 0.25,
         });
-        const parsedFix = fixedCodeResponseSchema.safeParse(fixRes.parsed);
-        if (!parsedFix.success) {
-          lastError = `Fix response invalid JSON: ${parsedFix.error.message}`;
-          continue;
+        const parsedHeal = fixedCodeResponseSchema.safeParse(healRes.parsed);
+        if (!parsedHeal.success) {
+          console.warn(`  ⚠ Visual heal response invalid JSON — stopping loop with best attempt.`);
+          break;
         }
-        componentCode = parsedFix.data.componentCode;
-        writeFileSync(componentFilePath, `${componentCode.trim()}\n`, "utf-8");
+        candidateCode = parsedHeal.data.componentCode;
       }
     }
 
-    if (!verified) {
-      throw new Error(`TypeScript/static verification failed after retries:\n${lastError.slice(0, 1200)}`);
+    if (!bestAttempt) {
+      throw new Error("No valid visual attempt was produced.");
     }
 
-    // Step 3: Render preview still
-    const previewDir = path.join(REPO_ROOT, "runs", `preset-preview-${target.slug}`);
-    const previewPngPath = path.join(previewDir, "preview.png");
-    const resultJsonPath = path.join(previewDir, "result.json");
-    console.log(`\n[3/4] Rendering preview still -> ${path.relative(REPO_ROOT, previewPngPath)}...`);
-    renderPreviewStill(target.slug, previewSegment, previewPngPath);
-    console.log(`✔ Rendered ${path.relative(REPO_ROOT, previewPngPath)} (${Math.round(statSync(previewPngPath).size / 1024)} KB)`);
-
-    // Step 4: Vision QA
-    console.log("\n[4/4] Running Gemini Vision QA on preview.png...");
-    let visionScore = 0;
-    let summary = "Vision QA unavailable.";
-    let defects: string[] = [];
-    try {
-      const qa = await runPresetVisionQa(
-        previewPngPath,
-        target,
-        normalizedCatalogEntry.physicalFacts,
-        apiKey,
-      );
-      visionScore = qa.score;
-      summary = qa.summary;
-      defects = qa.defects;
-      console.log(`✔ Vision QA: ${visionScore}/10 — ${summary}`);
-      if (defects.length > 0) {
-        console.log(`  Defects: ${defects.join("; ")}`);
+    // Restore best attempt code & preview images if a later iteration scored lower.
+    if (bestAttempt.iteration !== iterationsUsed || readFileSync(componentFilePath, "utf-8").trim() !== bestAttempt.componentCode.trim()) {
+      console.log(`\nRestoring best attempt (#${bestAttempt.iteration}, ${bestAttempt.qa.score}/10)...`);
+      writeFileSync(componentFilePath, `${bestAttempt.componentCode.trim()}\n`, "utf-8");
+      writeFileSync(frontPngPath, bestAttempt.frontPng);
+      writeFileSync(anglePngPath, bestAttempt.anglePng);
+      const recheck = runTscCheck();
+      if (!recheck.ok) {
+        throw new Error(`Restored best attempt failed tsc:\n${recheck.output.slice(0, 800)}`);
       }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.warn(`⚠ Vision QA failed (${msg}) — continuing so human can review PR preview.`);
-      defects = [`Vision QA error: ${msg.slice(0, 200)}`];
     }
 
+    const visionScore = bestAttempt.qa.score;
+    const hasCriticalDefect = bestAttempt.qa.hasCriticalDefect;
+    const summary = bestAttempt.qa.summary;
+    const defects = bestAttempt.qa.defects;
+
+    const isRejectedLowQuality = visionScore < MIN_PR_VISION_SCORE;
     const resultPayload = {
+      status: isRejectedLowQuality ? "rejected_low_quality" : "approved_for_pr",
       slug: target.slug,
       component: pascalName,
       label: normalizedCatalogEntry.label,
       componentFile: relComponentFile,
+      complexity,
       visionScore,
+      hasCriticalDefect,
+      iterationsUsed,
+      bestIteration: bestAttempt.iteration,
       summary,
       defects,
       physicalFacts: normalizedCatalogEntry.physicalFacts,
-      previewPath: path.relative(REPO_ROOT, previewPngPath),
+      previewFrontPath: path.relative(REPO_ROOT, frontPngPath),
+      previewAnglePath: path.relative(REPO_ROOT, anglePngPath),
       generatedAt: new Date().toISOString(),
     };
     writeJsonFile(resultJsonPath, resultPayload);
+
+    if (isRejectedLowQuality) {
+      console.warn(
+        `\n✖ Rejected low quality preset "${target.slug}" (${visionScore}/10 < ${MIN_PR_VISION_SCORE} after ${iterationsUsed} iteration(s)). Rolling back src/ — no PR will be opened.`,
+      );
+      rollbackRegistration();
+      recordHistory({
+        slug: target.slug,
+        component: pascalName,
+        status: "failed",
+        visionScore,
+        updatedAt: new Date().toISOString(),
+        error: `rejected_low_quality (${visionScore}/10 after ${iterationsUsed} iteration(s))`,
+      });
+      writeGithubOutputs({
+        created: "false",
+        rejected: "true",
+        slug: target.slug,
+        component: pascalName,
+        complexity,
+        vision_score: String(visionScore),
+        has_critical_defect: String(hasCriticalDefect),
+        iterations_used: String(iterationsUsed),
+        preview_dir: path.relative(REPO_ROOT, previewDir),
+        preview_front_path: path.relative(REPO_ROOT, frontPngPath),
+        preview_angle_path: path.relative(REPO_ROOT, anglePngPath),
+        result_path: path.relative(REPO_ROOT, resultJsonPath),
+      });
+      return 0;
+    }
 
     recordHistory({
       slug: target.slug,
@@ -965,15 +1279,22 @@ async function main(): Promise<number> {
 
     writeGithubOutputs({
       created: "true",
+      rejected: "false",
       slug: target.slug,
       component: pascalName,
+      complexity,
       vision_score: String(visionScore),
+      has_critical_defect: String(hasCriticalDefect),
+      iterations_used: String(iterationsUsed),
       preview_dir: path.relative(REPO_ROOT, previewDir),
-      preview_path: path.relative(REPO_ROOT, previewPngPath),
+      preview_front_path: path.relative(REPO_ROOT, frontPngPath),
+      preview_angle_path: path.relative(REPO_ROOT, anglePngPath),
       result_path: path.relative(REPO_ROOT, resultJsonPath),
     });
 
-    console.log(`\n✔ Preset factory complete — ready to open PR for ${target.slug} (${pascalName}).`);
+    console.log(
+      `\n✔ Preset factory complete — ${target.slug} (${pascalName}, complexity=${complexity}, score=${visionScore}/10, critical=${hasCriticalDefect}, iterations=${iterationsUsed}).`,
+    );
     return 0;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -986,7 +1307,7 @@ async function main(): Promise<number> {
       updatedAt: new Date().toISOString(),
       error: msg.slice(0, 400),
     });
-    writeGithubOutputs({ created: "false" });
+    writeGithubOutputs({ created: "false", rejected: "false" });
     return 1;
   }
 }
@@ -996,6 +1317,6 @@ main()
   .catch((err) => {
     const msg = err instanceof Error ? err.message : String(err);
     console.error(`✖ auto-preset failed: ${msg}`);
-    writeGithubOutputs({ created: "false" });
+    writeGithubOutputs({ created: "false", rejected: "false" });
     process.exit(1);
   });

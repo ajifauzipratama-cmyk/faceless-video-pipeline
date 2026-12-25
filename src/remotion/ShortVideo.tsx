@@ -20,6 +20,7 @@ export type ShortVideoProps = {
   timeline: Timeline | null;
   showSafeZone: boolean | null;
   mediaAvailability?: Record<string, boolean>;
+  previewCameraAngle?: "front" | "three_quarter" | null;
 };
 
 function getDarkTransitionPresentation(index: number) {
@@ -41,6 +42,7 @@ export const ShortVideo: React.FC<ShortVideoProps> = ({
   timeline,
   showSafeZone,
   mediaAvailability = {},
+  previewCameraAngle = null,
 }) => {
   const theme = timeline?.theme ?? "dark_telemetry";
   const isBright = theme === "bright_explainer";
@@ -168,6 +170,7 @@ export const ShortVideo: React.FC<ShortVideoProps> = ({
                     mediaAvailable={fgAvailable}
                     photoAvailable={photoAvailable}
                     theme={theme}
+                    previewCameraAngle={previewCameraAngle}
                   />
                   <KineticCaption captions={segment.captions} captionStyle={captionStyle} />
                 </AbsoluteFill>

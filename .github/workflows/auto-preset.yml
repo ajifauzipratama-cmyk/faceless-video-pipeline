@@ -1,4 +1,4 @@
-name: Auto Preset Factory (Stage 5B)
+name: Auto Preset Factory (Stage 5C)
 
 on:
   workflow_dispatch:
@@ -14,8 +14,8 @@ on:
         type: boolean
         default: false
   schedule:
-    # Weekly on Sunday 02:00 UTC (09:00 WIB)
-    - cron: "0 2 * * 0"
+    # Daily at 02:23 UTC (09:23 WIB), safely after the daily video cron
+    - cron: "23 2 * * *"
 
 permissions:
   contents: write
@@ -27,9 +27,9 @@ concurrency:
 
 jobs:
   preset-factory:
-    name: Generate & Preview 3D Preset
+    name: Generate & Self-Heal 3D Preset
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
 
     steps:
       - name: Checkout repository
@@ -78,6 +78,26 @@ jobs:
       - name: Ensure Remotion browser
         run: npx remotion browser ensure
 
+      - name: Collect open preset PR slugs
+        id: open_prs
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          SLUGS="$(gh pr list --state open --json headRefName,title | node -e '
+            const fs = require("node:fs");
+            let data = [];
+            try { data = JSON.parse(fs.readFileSync(0, "utf8")); } catch {}
+            const set = new Set();
+            for (const pr of data) {
+              const title = String(pr.title || "");
+              const m = /feat\(3d\):\s*add\s+([a-z][a-z0-9_]*)\s+preset/i.exec(title);
+              if (m) set.add(m[1].toLowerCase());
+            }
+            process.stdout.write(Array.from(set).join(","));
+          ')"
+          echo "slugs=${SLUGS}" >> "$GITHUB_OUTPUT"
+          echo "Open preset PR slugs to skip: ${SLUGS:-(none)}"
+
       - name: Create feature branch
         if: ${{ inputs.dry_run != true }}
         env:
@@ -90,37 +110,96 @@ jobs:
         env:
           COMPONENT_INPUT: ${{ inputs.component }}
           DRY_RUN: ${{ inputs.dry_run }}
+          OPEN_PRESET_SLUGS: ${{ steps.open_prs.outputs.slugs }}
           PRESET_PR_BRANCH: feat/preset-factory-${{ github.run_id }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_MODEL: ${{ vars.GEMINI_MODEL || 'gemini-3.5-flash-lite' }}
           GEMINI_CODE_MODEL: ${{ vars.GEMINI_CODE_MODEL || '' }}
+          GEMINI_VISION_MODEL: ${{ vars.GEMINI_VISION_MODEL || '' }}
         run: |
           ARGS=()
           if [ -n "$COMPONENT_INPUT" ]; then
             ARGS+=(--component "$COMPONENT_INPUT")
+          fi
+          if [ -n "$OPEN_PRESET_SLUGS" ]; then
+            ARGS+=(--skip-slugs "$OPEN_PRESET_SLUGS")
           fi
           if [ "$DRY_RUN" = "true" ]; then
             ARGS+=(--dry-run)
           fi
           npx tsx orchestrator/auto-preset.ts "${ARGS[@]}"
 
-      - name: Upload preview artifact
-        if: ${{ inputs.dry_run != true && steps.factory.outputs.created == 'true' }}
+      - name: Upload preview artifacts
+        if: ${{ inputs.dry_run != true && (steps.factory.outputs.created == 'true' || steps.factory.outputs.rejected == 'true') }}
         uses: actions/upload-artifact@v4
         with:
           name: preset-preview-${{ steps.factory.outputs.slug }}
-          path: ${{ steps.factory.outputs.preview_dir }}/
+          path: |
+            ${{ steps.factory.outputs.preview_front_path }}
+            ${{ steps.factory.outputs.preview_angle_path }}
+            ${{ steps.factory.outputs.result_path }}
           retention-days: 14
           if-no-files-found: warn
 
-      - name: Commit, push branch, and open Pull Request
+      - name: Notify Telegram (rejected low quality)
+        if: ${{ inputs.dry_run != true && steps.factory.outputs.rejected == 'true' }}
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SLUG: ${{ steps.factory.outputs.slug }}
+          VISION_SCORE: ${{ steps.factory.outputs.vision_score }}
+          ITERATIONS_USED: ${{ steps.factory.outputs.iterations_used }}
+          PREVIEW_FRONT_PATH: ${{ steps.factory.outputs.preview_front_path }}
+          RESULT_PATH: ${{ steps.factory.outputs.result_path }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "Telegram secrets not configured — skipping notification."
+            exit 0
+          fi
+
+          CAPTION="$(node -e '
+            const fs = require("node:fs");
+            const data = JSON.parse(fs.readFileSync(process.env.RESULT_PATH, "utf8"));
+            const lines = [
+              `⚠️ Auto-Preset Cancelled: ${data.slug}`,
+              `Reason: Vision QA ${data.visionScore}/10 after ${data.iterationsUsed} iteration(s) (below threshold 6/10).`,
+              `Summary: ${data.summary}`,
+              `No PR was opened.`,
+            ];
+            process.stdout.write(lines.join("\n").slice(0, 1000));
+          ')"
+
+          if [ -f "$PREVIEW_FRONT_PATH" ]; then
+            if curl -sS --fail-with-body --max-time 60 \
+              -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendPhoto" \
+              -F "chat_id=${TELEGRAM_CHAT_ID}" \
+              -F "photo=@${PREVIEW_FRONT_PATH}" \
+              -F "caption=${CAPTION}" >/dev/null 2>&1; then
+              echo "Telegram rejected-alert sendPhoto succeeded."
+              exit 0
+            fi
+          fi
+
+          curl -sS --fail-with-body --max-time 20 \
+            -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            --data-urlencode "chat_id=${TELEGRAM_CHAT_ID}" \
+            --data-urlencode "text=${CAPTION}" \
+            --data-urlencode "disable_web_page_preview=true" >/dev/null 2>&1 \
+            && echo "Telegram rejected-alert sendMessage succeeded." \
+            || echo "⚠ Telegram notification failed."
+
+      - name: Commit, push branch, open PR, and conditional auto-merge
         id: pr
         if: ${{ inputs.dry_run != true && steps.factory.outputs.created == 'true' }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          AUTO_MERGE_PRESET: ${{ vars.AUTO_MERGE_PRESET || 'false' }}
           BRANCH_NAME: feat/preset-factory-${{ github.run_id }}
           SLUG: ${{ steps.factory.outputs.slug }}
           VISION_SCORE: ${{ steps.factory.outputs.vision_score }}
+          HAS_CRITICAL: ${{ steps.factory.outputs.has_critical_defect }}
+          COMPLEXITY: ${{ steps.factory.outputs.complexity }}
           RESULT_PATH: ${{ steps.factory.outputs.result_path }}
         run: |
           git config user.name "github-actions[bot]"
@@ -142,7 +221,9 @@ jobs:
               `## Auto-Preset Factory: \`${data.slug}\` (\`${data.component}\`)`,
               "",
               `- **Component File:** \`${data.componentFile}\``,
-              `- **Vision QA Score:** **${data.visionScore}/10**`,
+              `- **Complexity:** \`${data.complexity}\``,
+              `- **Vision QA Score:** **${data.visionScore}/10** (\`hasCriticalDefect=${data.hasCriticalDefect}\`)`,
+              `- **Iterations Used:** ${data.iterationsUsed} (best: #${data.bestIteration})`,
               `- **Summary:** ${data.summary}`,
               "",
               "### Physical Facts",
@@ -152,8 +233,8 @@ jobs:
               defects,
               "",
               "### Review & Merge",
-              "Preview image is attached to the Telegram alert and uploaded as a workflow artifact.",
-              "Click **Merge pull request** only after visually verifying the 3D preview (no auto-merge).",
+              "Both `preview-front.png` and `preview-angle.png` are uploaded as workflow artifacts.",
+              "Auto-merge runs only when repository variable `AUTO_MERGE_PRESET=true`, `visionScore >= 8`, `hasCriticalDefect == false`, and `complexity` is `low` or `medium`.",
             ].join("\n");
             fs.writeFileSync("/tmp/preset_pr_body.md", body + "\n", "utf8");
           '
@@ -162,40 +243,68 @@ jobs:
           echo "pr_url=${PR_URL}" >> "$GITHUB_OUTPUT"
           echo "Opened PR: ${PR_URL}"
 
+          MERGE_STATUS="WAITING REVIEW"
+          ELIGIBLE="$(node -e '
+            const enabled = process.env.AUTO_MERGE_PRESET === "true";
+            const score = Number(process.env.VISION_SCORE || "0");
+            const critical = process.env.HAS_CRITICAL === "true";
+            const complexity = process.env.COMPLEXITY || "high";
+            const ok = enabled && score >= 8 && !critical && (complexity === "low" || complexity === "medium");
+            process.stdout.write(ok ? "true" : "false");
+          ')"
+
+          if [ "$ELIGIBLE" = "true" ]; then
+            echo "Auto-merge gate passed — merging ${PR_URL}..."
+            if gh pr merge "$PR_URL" --squash --delete-branch; then
+              MERGE_STATUS="AUTO-MERGED"
+            else
+              echo "⚠ Auto-merge failed — leaving PR open for manual review."
+            fi
+          fi
+          echo "merge_status=${MERGE_STATUS}" >> "$GITHUB_OUTPUT"
+
       - name: Send preview photo to Telegram
         if: ${{ inputs.dry_run != true && steps.factory.outputs.created == 'true' }}
         continue-on-error: true
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          PREVIEW_PATH: ${{ steps.factory.outputs.preview_path }}
+          PREVIEW_ANGLE_PATH: ${{ steps.factory.outputs.preview_angle_path }}
+          PREVIEW_FRONT_PATH: ${{ steps.factory.outputs.preview_front_path }}
           RESULT_PATH: ${{ steps.factory.outputs.result_path }}
           PR_URL: ${{ steps.pr.outputs.pr_url }}
+          MERGE_STATUS: ${{ steps.pr.outputs.merge_status }}
         run: |
           if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
             echo "Telegram secrets not configured — skipping notification."
             exit 0
           fi
 
+          PHOTO_PATH="$PREVIEW_ANGLE_PATH"
+          if [ ! -f "$PHOTO_PATH" ]; then
+            PHOTO_PATH="$PREVIEW_FRONT_PATH"
+          fi
+
           CAPTION="$(node -e '
             const fs = require("node:fs");
             const data = JSON.parse(fs.readFileSync(process.env.RESULT_PATH, "utf8"));
+            const status = process.env.MERGE_STATUS || "WAITING REVIEW";
             const lines = [
-              `🧩 New 3D Preset PR: ${data.label || data.slug} (${data.slug})`,
-              `Vision QA: ${data.visionScore}/10`,
+              `[${status}] 🧩 3D Preset: ${data.label || data.slug} (${data.slug})`,
+              `Complexity: ${data.complexity} | Vision QA: ${data.visionScore}/10 (${data.iterationsUsed} iter)`,
               `${data.summary}`,
               `PR: ${process.env.PR_URL || "(unavailable)"}`,
             ];
             process.stdout.write(lines.join("\n").slice(0, 1000));
           ')"
 
-          if [ -f "$PREVIEW_PATH" ]; then
+          if [ -f "$PHOTO_PATH" ]; then
             if curl -sS --fail-with-body --max-time 60 \
               -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendPhoto" \
               -F "chat_id=${TELEGRAM_CHAT_ID}" \
-              -F "photo=@${PREVIEW_PATH}" \
+              -F "photo=@${PHOTO_PATH}" \
               -F "caption=${CAPTION}" >/dev/null 2>&1; then
-              echo "Telegram sendPhoto succeeded."
+              echo "Telegram sendPhoto succeeded (${PHOTO_PATH})."
               exit 0
             else
               echo "⚠ Telegram sendPhoto failed — falling back to sendMessage."
