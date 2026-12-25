@@ -1,0 +1,18 @@
+{
+  "approved": false,
+  "score": 6,
+  "issues": [
+    {
+      "segmentId": "hook",
+      "severity": "critical",
+      "problem": "Topic specifies 2 targetPresets ('gearbox_ratio', 'engine_piston'), but 6 consecutive segments (hook through top-gear-cruise) use the exact same preset 'gearbox_ratio', violating the repetition rule (4 or more consecutive 3D-only segments using the same preset on a multi-preset topic).",
+      "fix": "Incorporate the second targetPreset ('engine_piston') into the early or middle segments to break up the 3D preset monotony and fulfill the targetPresets requirement."
+    },
+    {
+      "segmentId": "engine-power",
+      "severity": "minor",
+      "problem": "Segment uses the engine_piston preset, but it is isolated near the beginning while the rest of the video strictly uses gearbox_ratio.",
+      "fix": "Distribute the engine_piston and gearbox_ratio presets more evenly across the sequence to match the multi-preset brief."
+    }
+  ]
+}

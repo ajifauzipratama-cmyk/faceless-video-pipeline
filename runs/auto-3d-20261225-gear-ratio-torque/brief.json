@@ -1,0 +1,16 @@
+{
+  "videoId": "auto-3d-20261225-gear-ratio-torque",
+  "topic": "Why First Gear Accelerates Hard While Top Gear Cruises",
+  "angle": "Discover how gear ratios balance mechanical torque multiplication against high-speed rotation.",
+  "targetPresets": [
+    "gearbox_ratio",
+    "engine_piston"
+  ],
+  "keyFacts": [
+    "The 8-tooth orange driver pinion spinning 3x faster meshes into the 24-tooth blue driven gear to create a 3:1 speed reduction and 3x torque multiplier.",
+    "A single-cylinder 4-stroke engine transforms combustion pressure into crankshaft rotation, driving downstream gear sets with repeating power strokes.",
+    "Small gears connected to large gears trade high output shaft speed for massive twisting force at the wheels."
+  ],
+  "hookIdea": "Why can your car climb steep hills in first gear, but struggles in sixth?",
+  "ctaQuestion": "Would you rather drive a short-geared acceleration monster or a tall-geared highway cruiser?"
+}

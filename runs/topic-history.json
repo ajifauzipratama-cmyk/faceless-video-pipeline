@@ -83,5 +83,16 @@
       "engine_piston"
     ],
     "createdAt": "2026-12-24T18:07:14.514Z"
+  },
+  {
+    "videoId": "auto-3d-20261225-gear-ratio-torque",
+    "topic": "Why First Gear Accelerates Hard While Top Gear Cruises",
+    "theme": "bright_explainer",
+    "status": "approved",
+    "presetsUsed": [
+      "gearbox_ratio",
+      "engine_piston"
+    ],
+    "createdAt": "2026-12-25T02:22:42.673Z"
   }
 ]

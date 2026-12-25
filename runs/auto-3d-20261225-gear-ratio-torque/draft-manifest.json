@@ -1,0 +1,196 @@
+{
+  "videoId": "auto-3d-20261225-gear-ratio-torque",
+  "language": "en",
+  "status": "draft",
+  "voice": "en-US-AndrewNeural",
+  "rate": "+4%",
+  "theme": "bright_explainer",
+  "showSafeZone": false,
+  "bgmMood": "tech",
+  "bgmVolumeDb": -18,
+  "enableSfx": true,
+  "segments": [
+    {
+      "id": "hook",
+      "narration": "Why can your car easily climb steep hills in first gear, but struggles in sixth?",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "sfxQuery": "metal click",
+      "imageQuery": "manual car gear shifter",
+      "imageQueryFallback": "car interior gear knob",
+      "cardPills": [
+        {
+          "label": "TORQUE",
+          "tone": "hot"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "GEARBOX MECHANICS",
+        "badgeBottom": "WHY STEEP HILLS NEED FIRST GEAR",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "FIRST GEAR",
+        "boosted": false
+      }
+    },
+    {
+      "id": "engine-power",
+      "narration": "Inside the engine, a single cylinder transforms combustion pressure into continuous crankshaft rotation.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "sfxQuery": "engine rev",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "ENGINE CYLINDER",
+        "badgeBottom": "COMBUSTION PRESSURE",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "POWER STROKE",
+        "boosted": false
+      }
+    },
+    {
+      "id": "gear-mesh",
+      "narration": "That rotation drives down into the transmission, where gears of different sizes meet.",
+      "pauseAfterMs": 190,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "SPEED REDUCTION",
+        "badgeBottom": "GEAR MESHING",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "PINION GEAR",
+        "boosted": false
+      }
+    },
+    {
+      "id": "engine-boost",
+      "narration": "More power strokes deliver faster energy down the line to spinning drive shafts.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "PISTON CYCLE",
+        "badgeBottom": "REPEATING STROKES",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "CRANKSHAFT",
+        "boosted": true
+      }
+    },
+    {
+      "id": "small-driver",
+      "narration": "An eight tooth orange driver pinion spins three times faster than the receiving gear.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "SMALL DRIVER PINION",
+        "badgeBottom": "EIGHT TEETH",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "3X SPEED",
+        "boosted": false
+      }
+    },
+    {
+      "id": "large-driven",
+      "narration": "Connect it to a twenty four tooth blue gear, and you get a three to one speed reduction.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "sfxQuery": "air hiss",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "LARGE DRIVEN GEAR",
+        "badgeBottom": "TWENTY FOUR TEETH",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "TORQUE MULTIPLIER",
+        "boosted": false
+      }
+    },
+    {
+      "id": "torque-magic",
+      "narration": "Trading high output shaft speed creates massive twisting force right at your wheels.",
+      "pauseAfterMs": 190,
+      "bgOpacity": 0.35,
+      "imageQuery": "car transmission gears",
+      "imageQueryFallback": "gearbox internals",
+      "cardPills": [
+        {
+          "label": "MULTIPLIER",
+          "tone": "hot"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "MECHANICAL ADVANTAGE",
+        "badgeBottom": "TRIPLE TWISTING FORCE",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "FORCE BOOST",
+        "boosted": false
+      }
+    },
+    {
+      "id": "top-gear-cruise",
+      "narration": "Top gear reverses this exact trade, letting your engine spin slowly while cruising fast.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "HIGHWAY CRUISING",
+        "badgeBottom": "TOP GEAR RATIO",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "FUEL EFFICIENT",
+        "boosted": false
+      }
+    },
+    {
+      "id": "cta",
+      "narration": "Would you rather drive a short geared acceleration monster or a tall geared highway cruiser?",
+      "pauseAfterMs": 250,
+      "bgOpacity": 0.35,
+      "sfxQuery": "car engine",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "TRANSMISSION SCIENCE",
+        "badgeBottom": "JOIN THE DEBATE",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "CHOICE",
+        "boosted": false
+      }
+    }
+  ]
+}
