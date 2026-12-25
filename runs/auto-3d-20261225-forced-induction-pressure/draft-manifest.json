@@ -1,0 +1,186 @@
+{
+  "videoId": "auto-3d-20261225-forced-induction-pressure",
+  "language": "en",
+  "status": "draft",
+  "voice": "en-US-AndrewNeural",
+  "rate": "+4%",
+  "theme": "bright_explainer",
+  "showSafeZone": false,
+  "bgmMood": "tech",
+  "bgmVolumeDb": -18,
+  "enableSfx": true,
+  "segments": [
+    {
+      "id": "hook",
+      "narration": "Why does a turbocharger make your engine feel like it is taking a massive breath?",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "sfxQuery": "turbo whistle",
+      "imageQuery": "turbocharger car engine bay",
+      "imageQueryFallback": "car engine bay",
+      "cardPills": [
+        {
+          "label": "BOOST",
+          "tone": "hot"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "TURBOCHARGER MECHANICS",
+        "badgeBottom": "MASSIVE OXYGEN INTAKE",
+        "cutaway": true,
+        "cameraMove": "zoom_in",
+        "focusSide": "hot",
+        "speedMode": "spool_up",
+        "calloutLabel": "SPOOLING UP",
+        "boosted": false
+      }
+    },
+    {
+      "id": "na-baseline",
+      "narration": "Standard engines rely solely on atmospheric pressure to pull air into the combustion chamber on every intake stroke.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "sfxQuery": "engine rev",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "NATURALLY ASPIRATED",
+        "badgeBottom": "ATMOSPHERIC PRESSURE",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "STANDARD CYCLE",
+        "boosted": false
+      }
+    },
+    {
+      "id": "turbo-action",
+      "narration": "A turbocharger links a hot exhaust turbine directly to a cold compressor wheel on a single solid steel shaft.",
+      "pauseAfterMs": 190,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "SHARED STEEL SHAFT",
+        "badgeBottom": "1 TO 1 LINKAGE",
+        "cutaway": true,
+        "cameraMove": "pan_side",
+        "focusSide": "shaft",
+        "speedMode": "spool_up",
+        "calloutLabel": "TURBINE AND COMPRESSOR",
+        "boosted": false
+      }
+    },
+    {
+      "id": "density-spike",
+      "narration": "As the compressor spins up, it forces significantly denser air into the intake tract under high pressure.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "sfxQuery": "air hiss",
+      "imageQuery": "car turbocharger",
+      "imageQueryFallback": "car engine",
+      "cardPills": [
+        {
+          "label": "DENSE AIR",
+          "tone": "cool"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "AIR DENSITY",
+        "badgeBottom": "HIGH PRESSURE CHARGE",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "cold",
+        "speedMode": "steady",
+        "calloutLabel": "COMPRESSOR WHEEL",
+        "boosted": false
+      }
+    },
+    {
+      "id": "intercooler-step",
+      "narration": "Passing through the intercooler removes heat from that compressed air, packing oxygen molecules even closer together.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "intercooler_flow",
+        "badgeTop": "CHARGE COOLING",
+        "badgeBottom": "THERMAL EFFICIENCY",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "COOL AIR DENSITY",
+        "boosted": false
+      }
+    },
+    {
+      "id": "boosted-piston",
+      "narration": "Inside the boosted cylinder, the cycle runs much faster with a larger and brighter combustion flash near top dead center.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "sfxQuery": "metal click",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "BOOSTED COMBUSTION",
+        "badgeBottom": "PEAK CYLINDER PRESSURE",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "INTENSE FLASH",
+        "boosted": true
+      }
+    },
+    {
+      "id": "power-result",
+      "narration": "Forcing higher density air into the combustion chamber dramatically spikes internal pressure and generates massive power gains.",
+      "pauseAfterMs": 220,
+      "bgOpacity": 0.35,
+      "imageQuery": "car piston cylinder",
+      "imageQueryFallback": "sports car engine",
+      "cardPills": [
+        {
+          "label": "PRESSURE",
+          "tone": "hot"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "POWER GAINS",
+        "badgeBottom": "EXPLOSIVE ENERGY",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "MASSIVE FORCE",
+        "boosted": true
+      }
+    },
+    {
+      "id": "cta",
+      "narration": "Would you rather build a high revving naturally aspirated motor or a high boost turbo engine?",
+      "pauseAfterMs": 260,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "ENGINEERING CHOICE",
+        "badgeBottom": "COMMUNITY DEBATE",
+        "cutaway": true,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "TURBO VS NA",
+        "boosted": false
+      }
+    }
+  ]
+}

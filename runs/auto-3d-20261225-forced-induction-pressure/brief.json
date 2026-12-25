@@ -1,0 +1,16 @@
+{
+  "videoId": "auto-3d-20261225-forced-induction-pressure",
+  "topic": "Why Forced Induction Pushes Higher Cylinder Pressure Than Natural Aspiration",
+  "angle": "Understand how forced induction forces denser air into the combustion chamber to spike peak cylinder pressure and generate massive power gains.",
+  "targetPresets": [
+    "engine_piston",
+    "turbo_cutaway"
+  ],
+  "keyFacts": [
+    "In boosted mode, the engine piston preset runs 1.5x faster with a larger, brighter combustion flash near top dead center.",
+    "The turbo cutaway preset links a hot red-orange exhaust turbine directly 1:1 on a central solid steel shaft to a bright cyan-blue compressor wheel.",
+    "Forcing higher-density air into the transparent light-blue cylinder dramatically increases internal pressure and combustion energy."
+  ],
+  "hookIdea": "Why does a turbocharger make your engine feel like it's taking a massive breath of pure oxygen?",
+  "ctaQuestion": "Would you rather build a high-revving naturally aspirated motor or a high-boost turbo engine?"
+}

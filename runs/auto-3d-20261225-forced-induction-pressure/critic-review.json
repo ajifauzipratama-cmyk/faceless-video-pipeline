@@ -1,0 +1,12 @@
+{
+  "approved": true,
+  "score": 9.5,
+  "issues": [
+    {
+      "segmentId": "intercooler-step",
+      "severity": "minor",
+      "problem": "The narration refers to removing heat from compressed air, but could explicitly mention air density packing the oxygen molecules tighter to align even closer with the intercooler_flow physical fact.",
+      "fix": "Adjust narration slightly to reinforce how cooling the compressed air packs oxygen molecules denser before entering the cylinder."
+    }
+  ]
+}

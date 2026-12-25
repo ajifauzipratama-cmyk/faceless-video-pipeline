@@ -94,5 +94,17 @@
       "engine_piston"
     ],
     "createdAt": "2026-12-25T02:22:42.673Z"
+  },
+  {
+    "videoId": "auto-3d-20261225-forced-induction-pressure",
+    "topic": "Why Forced Induction Pushes Higher Cylinder Pressure Than Natural Aspiration",
+    "theme": "bright_explainer",
+    "status": "approved",
+    "presetsUsed": [
+      "turbo_cutaway",
+      "engine_piston",
+      "intercooler_flow"
+    ],
+    "createdAt": "2026-12-25T07:14:05.716Z"
   }
 ]
