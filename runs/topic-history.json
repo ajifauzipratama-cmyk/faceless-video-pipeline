@@ -106,5 +106,16 @@
       "intercooler_flow"
     ],
     "createdAt": "2026-12-25T07:14:05.716Z"
+  },
+  {
+    "videoId": "auto-3d-20261226-cylinder-pressure-limits",
+    "topic": "Why High Cylinder Pressure Destroys Stock Engines",
+    "theme": "bright_explainer",
+    "status": "approved",
+    "presetsUsed": [
+      "engine_piston",
+      "intercooler_flow"
+    ],
+    "createdAt": "2026-12-26T06:52:59.287Z"
   }
 ]

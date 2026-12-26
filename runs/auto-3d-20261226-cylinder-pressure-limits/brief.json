@@ -1,0 +1,16 @@
+{
+  "videoId": "auto-3d-20261226-cylinder-pressure-limits",
+  "topic": "Why High Cylinder Pressure Destroys Stock Engines",
+  "angle": "Discover how forced induction forces massive pressure spikes into a single cylinder and why boost limits exist.",
+  "targetPresets": [
+    "engine_piston",
+    "intercooler_flow"
+  ],
+  "keyFacts": [
+    "The transparent single-cylinder engine contains 1 light-blue cylinder housing with 2 dark compression rings designed to seal extreme combustion pressure.",
+    "Air enters the intercooler core hot and uncompressed via the orange inlet pipe, then exits dense and cool through the bright sky blue outlet pipe.",
+    "Boosting cycle speed in the engine increases the combustion flash intensity near top dead center, raising internal thermal and mechanical stress."
+  ],
+  "hookIdea": "Why can't stock engines handle infinite boost pressure?",
+  "ctaQuestion": "What is the highest boost pressure you have ever safely run on pump gas?"
+}

@@ -1,0 +1,185 @@
+{
+  "videoId": "auto-3d-20261226-cylinder-pressure-limits",
+  "language": "en",
+  "status": "draft",
+  "voice": "en-US-AndrewNeural",
+  "rate": "+4%",
+  "theme": "bright_explainer",
+  "showSafeZone": false,
+  "bgmMood": "tech",
+  "bgmVolumeDb": -18,
+  "enableSfx": true,
+  "segments": [
+    {
+      "id": "hook",
+      "narration": "Why can stock engine blocks crack under massive boost pressure?",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "sfxQuery": "metal click",
+      "imageQuery": "car engine cylinder block",
+      "imageQueryFallback": "engine bay",
+      "cardPills": [
+        {
+          "label": "BOOST LIMIT",
+          "tone": "hot"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "ENGINE PHYSICS",
+        "badgeBottom": "PRESSURE LIMITS",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "STOCK BLOCK",
+        "boosted": false
+      }
+    },
+    {
+      "id": "cylinder-seals",
+      "narration": "Inside every single cylinder, two compression rings must seal extreme combustion forces safely.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "SEALING FORCE",
+        "badgeBottom": "PISTON RINGS",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "COMPRESSION RINGS",
+        "boosted": false
+      }
+    },
+    {
+      "id": "forced-induction",
+      "narration": "Forcing extra air into the intake radically multiplies the pressure inside the combustion chamber.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "sfxQuery": "air hiss",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "FORCED INDUCTION",
+        "badgeBottom": "AIR DENSITY",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "HIGH BOOST",
+        "boosted": true
+      }
+    },
+    {
+      "id": "intercooler-role",
+      "narration": "To manage that extreme heat, charge air must flow through an aluminum intercooler core.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "imageQuery": "aluminum car intercooler",
+      "imageQueryFallback": "car intercooler",
+      "cardPills": [
+        {
+          "label": "COOL AIR",
+          "tone": "cool"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "intercooler_flow",
+        "badgeTop": "CHARGE COOLING",
+        "badgeBottom": "AIR DENSITY",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "COOLING CORE",
+        "boosted": false
+      }
+    },
+    {
+      "id": "density-physics",
+      "narration": "Hot uncompressed air enters the core, exiting dense, cool, and oxygen rich for the engine.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "intercooler_flow",
+        "badgeTop": "HEAT REJECTION",
+        "badgeBottom": "DENSE OXYGEN",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "FLOW PATH",
+        "boosted": false
+      }
+    },
+    {
+      "id": "speed-stress",
+      "narration": "Boosting cycle speed spikes the combustion flash intensity near top dead center.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "sfxQuery": "engine rev",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "THERMAL STRESS",
+        "badgeBottom": "FLASH INTENSITY",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "PEAK PRESSURE",
+        "boosted": true
+      }
+    },
+    {
+      "id": "mechanical-limits",
+      "narration": "Exceeding these safety margins causes mechanical failure, bent rods, and blown head gaskets.",
+      "pauseAfterMs": 220,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "FAILURE POINT",
+        "badgeBottom": "SAFETY MARGIN",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "STRESS SPIKE",
+        "boosted": true
+      }
+    },
+    {
+      "id": "cta",
+      "narration": "What is the highest boost pressure you have ever safely run on pump gas?",
+      "pauseAfterMs": 250,
+      "bgOpacity": 0.35,
+      "imageQuery": "modified engine bay",
+      "imageQueryFallback": "car engine",
+      "cardPills": [
+        {
+          "label": "PUMP GAS",
+          "tone": "hot"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "intercooler_flow",
+        "badgeTop": "DISCUSSION",
+        "badgeBottom": "YOUR EXPERIENCE",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "BOOST PSI",
+        "boosted": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+{
+  "approved": true,
+  "score": 9.5,
+  "issues": [
+    {
+      "segmentId": "speed-stress",
+      "severity": "minor",
+      "problem": "Narration says 'Boosting cycle speed' which sounds slightly like transmission gear speed rather than engine RPM or turbo rotational speed.",
+      "fix": "Change narration to 'Increasing engine speed and boost pressure spikes the combustion flash intensity near top dead center.'"
+    }
+  ]
+}

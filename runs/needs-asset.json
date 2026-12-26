@@ -34,5 +34,11 @@
     "source": "Motor1",
     "missingAsset": "EV electric drive unit / planetary reduction gear",
     "discoveredAt": "2026-12-24T18:07:05.504Z"
+  },
+  {
+    "topic": "This 1,000-HP Supercharged Cadillac Escalade Is Limited To Just 50 Units",
+    "source": "Motor1",
+    "missingAsset": "Roots-style twin-rotor supercharger housing 3D preset",
+    "discoveredAt": "2026-12-26T06:52:48.761Z"
   }
 ]
