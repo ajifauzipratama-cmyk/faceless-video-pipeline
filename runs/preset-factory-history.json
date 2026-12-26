@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "slug": "supercharger_roots",
+    "component": "SuperchargerRoots3D",
+    "status": "pr_opened",
+    "visionScore": 9,
+    "prBranch": "feat/preset-factory-51924169666",
+    "updatedAt": "2026-12-26T08:52:08.853Z"
+  }
+]

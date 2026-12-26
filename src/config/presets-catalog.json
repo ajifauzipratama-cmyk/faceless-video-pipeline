@@ -111,6 +111,37 @@
         "mechanical advantage in automotive transmissions",
         "speed reduction vs torque boost"
       ]
+    },
+    {
+      "id": "supercharger_roots",
+      "type": "procedural",
+      "label": "Roots Supercharger",
+      "description": "Dual-rotor positive displacement Roots supercharger mechanism with synchronized meshing lobes and aluminum housing.",
+      "physicalFacts": [
+        "Two synchronized 3-lobe helical rotors rotating in opposite directions",
+        "Robust cast aluminum housing with inlet plenum and discharge base",
+        "Stainless steel central rotor shafts and timing gear enclosure",
+        "High-contrast color coding for intake air flow visualization"
+      ],
+      "supportedProps": {
+        "cameraMove": "orbit_slow | zoom_in | pan_side",
+        "badgeTop": "ROOTS SUPERCHARGER",
+        "badgeBottom": "POSITIVE DISPLACEMENT",
+        "calloutLabel": "SYNCHRONIZED LOBES"
+      },
+      "suitableTopics": [
+        "Forced Induction Mechanics",
+        "Automotive Powertrains",
+        "Supercharger vs Turbocharger"
+      ],
+      "keywords": [
+        "roots",
+        "supercharger",
+        "blower",
+        "forced-induction",
+        "rotors",
+        "engine"
+      ]
     }
   ]
 }
