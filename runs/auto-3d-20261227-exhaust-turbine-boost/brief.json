@@ -1,0 +1,16 @@
+{
+  "videoId": "auto-3d-20261227-exhaust-turbine-boost",
+  "topic": "How Turbo Hot Exhaust Gases Force Air Into Your Engine",
+  "angle": "Discover how waste exhaust energy directly drives fresh intake compression through a shared 1:1 steel shaft inside a turbocharger.",
+  "targetPresets": [
+    "turbo_cutaway",
+    "engine_piston"
+  ],
+  "keyFacts": [
+    "The hot exhaust turbine on the left features a burnt red-orange torus housing with a 9-blade orange turbine wheel driven by hot exhaust gases.",
+    "Both the 9-blade orange turbine and bright cyan-blue compressor wheels are locked 1:1 on a single central solid steel shaft.",
+    "Inside the cylinder, a metallic gray piston moves up and down while a yellow-orange combustion flash occurs near top dead center during the power stroke."
+  ],
+  "hookIdea": "How does waste exhaust gas create massive engine power?",
+  "ctaQuestion": "Would you rather drive a high-revving naturally aspirated V8 or a snappy turbocharged four-cylinder?"
+}

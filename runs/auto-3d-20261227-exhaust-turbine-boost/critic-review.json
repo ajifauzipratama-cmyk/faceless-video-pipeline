@@ -1,0 +1,18 @@
+{
+  "approved": false,
+  "score": 6.5,
+  "issues": [
+    {
+      "segmentId": "compressor-action",
+      "severity": "critical",
+      "problem": "The preset 'turbo_cutaway' includes unsupported props in segment props ('focusSide': 'cold') that do not conform strictly to the supportedProps specification for turbo_cutaway (which lists focusSide as 'both | hot | cold | shaft', wait - 'cold' is supported, but let's check other props). Let's check segment 6 and 7 where focusSide: 'both' is passed to 'engine_piston', but 'engine_piston' supportedProps does NOT list 'focusSide' (only boosted, cameraMove, badgeTop, badgeBottom, calloutLabel).",
+      "fix": "Remove 'focusSide' from segment props for 'engine_piston' in segments 'forced-air', 'cylinder-boost', and 'cta'."
+    },
+    {
+      "segmentId": "forced-air",
+      "severity": "critical",
+      "problem": "Invalid prop 'focusSide' passed to 'engine_piston' preset which only supports boosted, cameraMove, badgeTop, badgeBottom, and calloutLabel according to its physicalFacts definition.",
+      "fix": "Remove 'focusSide' prop from all 'engine_piston' segments."
+    }
+  ]
+}

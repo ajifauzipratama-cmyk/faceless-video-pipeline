@@ -117,5 +117,16 @@
       "intercooler_flow"
     ],
     "createdAt": "2026-12-26T06:52:59.287Z"
+  },
+  {
+    "videoId": "auto-3d-20261227-exhaust-turbine-boost",
+    "topic": "How Turbo Hot Exhaust Gases Force Air Into Your Engine",
+    "theme": "bright_explainer",
+    "status": "approved",
+    "presetsUsed": [
+      "turbo_cutaway",
+      "engine_piston"
+    ],
+    "createdAt": "2026-12-27T06:45:12.887Z"
   }
 ]

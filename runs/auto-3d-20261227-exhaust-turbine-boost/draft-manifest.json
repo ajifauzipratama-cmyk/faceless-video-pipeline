@@ -1,0 +1,178 @@
+{
+  "videoId": "auto-3d-20261227-exhaust-turbine-boost",
+  "language": "en",
+  "status": "draft",
+  "voice": "en-US-AndrewNeural",
+  "rate": "+4%",
+  "theme": "bright_explainer",
+  "showSafeZone": false,
+  "bgmMood": "tech",
+  "bgmVolumeDb": -18,
+  "enableSfx": true,
+  "segments": [
+    {
+      "id": "hook",
+      "narration": "How does waste exhaust gas create massive engine power?",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "sfxQuery": "car engine",
+      "imageQuery": "car engine bay turbocharger",
+      "imageQueryFallback": "car engine bay",
+      "cardPills": [
+        {
+          "label": "TURBO BOOST",
+          "tone": "hot"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "EXHAUST ENERGY",
+        "badgeBottom": "HOT GAS RECOVERY",
+        "cutaway": true,
+        "cameraMove": "zoom_in",
+        "focusSide": "hot",
+        "speedMode": "spool_up",
+        "calloutLabel": "HOT TURBINE",
+        "boosted": false
+      }
+    },
+    {
+      "id": "exhaust-flow",
+      "narration": "Instead of leaving the engine as wasted heat, hot exhaust gases rush straight into the turbine housing.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "sfxQuery": "air hiss",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "TURBINE SIDE",
+        "badgeBottom": "HEAT ENERGY",
+        "cutaway": true,
+        "cameraMove": "orbit_slow",
+        "focusSide": "hot",
+        "speedMode": "steady",
+        "calloutLabel": "EXHAUST INLET",
+        "boosted": false
+      }
+    },
+    {
+      "id": "turbine-spin",
+      "narration": "The thermal blast spins the orange turbine wheel at extreme velocities, capturing energy that is normally thrown away.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "sfxQuery": "metal click",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "SPOOLING UP",
+        "badgeBottom": "HIGH RPM",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "hot",
+        "speedMode": "spool_up",
+        "calloutLabel": "TURBINE WHEEL",
+        "boosted": false
+      }
+    },
+    {
+      "id": "shared-shaft",
+      "narration": "A single solid steel shaft links the hot turbine directly to the cold compressor in a one to one ratio.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "imageQuery": "steel mechanical shaft",
+      "imageQueryFallback": "metal shaft",
+      "cardPills": [
+        {
+          "label": "DIRECT LINK",
+          "tone": "neutral"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "CENTRAL LINK",
+        "badgeBottom": "SOLID SHAFT",
+        "cutaway": true,
+        "cameraMove": "zoom_in",
+        "focusSide": "shaft",
+        "speedMode": "steady",
+        "calloutLabel": "SHARED SHAFT",
+        "boosted": false
+      }
+    },
+    {
+      "id": "compressor-action",
+      "narration": "As the hot side spins, the intake compressor wheel on the other end rotates at the exact same speed.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "COLD SIDE",
+        "badgeBottom": "AIR COMPRESSION",
+        "cutaway": true,
+        "cameraMove": "orbit_slow",
+        "focusSide": "cold",
+        "speedMode": "steady",
+        "calloutLabel": "COMPRESSOR WHEEL",
+        "boosted": false
+      }
+    },
+    {
+      "id": "forced-air",
+      "narration": "This rapid rotation grabs fresh ambient air, packs it tightly together, and forces it straight into the engine cylinders.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "sfxQuery": "air hiss",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "INTAKE CHARGE",
+        "badgeBottom": "AIRFLOW",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "INTAKE VALVE",
+        "boosted": false
+      }
+    },
+    {
+      "id": "cylinder-boost",
+      "narration": "Dense oxygen entering the combustion chamber creates a much larger and more powerful explosion during the power stroke.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "HIGH PRESSURE",
+        "badgeBottom": "BOOSTED POWER",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "COMBUSTION FLASH",
+        "boosted": true
+      }
+    },
+    {
+      "id": "cta",
+      "narration": "Would you rather drive a high revving naturally aspirated V8 or a snappy turbocharged four cylinder?",
+      "pauseAfterMs": 250,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "DEBATE",
+        "badgeBottom": "YOUR CHOICE",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "V8 VS TURBO",
+        "boosted": true
+      }
+    }
+  ]
+}
