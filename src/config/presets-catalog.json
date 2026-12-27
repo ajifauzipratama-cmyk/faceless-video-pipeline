@@ -111,6 +111,35 @@
         "mechanical advantage in automotive transmissions",
         "speed reduction vs torque boost"
       ]
+    },
+    {
+      "id": "multi_cylinder_v8",
+      "type": "procedural",
+      "label": "Multi Cylinder V8",
+      "description": "High-performance multi-cylinder V8 engine block showcasing reciprocating pistons and internal crankshaft dynamics.",
+      "physicalFacts": [
+        "Features 6 synchronized V-bank piston assemblies with metallic finish.",
+        "Animated sinusoidal piston stroke driven by a central metal crankshaft.",
+        "Equipped with an orange ventilated flywheel disc rotor on the main shaft."
+      ],
+      "supportedProps": {
+        "cameraMove": "orbit_slow | zoom_in | pan_side",
+        "badgeTop": "V8 ENGINE BLOCK",
+        "badgeBottom": "INTERNAL COMBUSTION",
+        "calloutLabel": "RECIPROCATING PISTON"
+      },
+      "suitableTopics": [
+        "Automotive Engineering",
+        "Internal Combustion Mechanics",
+        "Engine Power & Torque"
+      ],
+      "keywords": [
+        "v8",
+        "engine",
+        "piston",
+        "crankshaft",
+        "automotive"
+      ]
     }
   ]
 }

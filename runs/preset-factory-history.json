@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "slug": "multi_cylinder_v8",
+    "component": "MultiCylinderV83D",
+    "status": "pr_opened",
+    "visionScore": 9,
+    "prBranch": "feat/preset-factory-52085136344",
+    "updatedAt": "2026-12-27T09:03:35.552Z"
+  }
+]
