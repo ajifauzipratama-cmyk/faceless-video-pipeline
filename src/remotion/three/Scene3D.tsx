@@ -23,6 +23,7 @@ import { EnginePiston3D } from "./EnginePiston3D";
 import { ExplainerStage3D } from "./ExplainerStage3D";
 import { GearboxRatio3D } from "./GearboxRatio3D";
 import { IntercoolerFlow3D } from "./IntercoolerFlow3D";
+import { SuperchargerRoots3D } from "./SuperchargerRoots3D";
 import { TurboCutaway3D } from "./TurboCutaway3D";
 
 export type Scene3DProps = {
@@ -379,6 +380,8 @@ export const Scene3D: React.FC<Scene3DProps> = ({
       sceneNode = <EnginePiston3D boosted={boosted} />;
     } else if (preset === "intercooler_flow") {
       sceneNode = <IntercoolerFlow3D />;
+    } else if (preset === "supercharger_roots") {
+      sceneNode = <SuperchargerRoots3D />;
     } else if (preset === "glb_model" && modelFile && modelAvailable) {
       sceneNode = (
         <Suspense
