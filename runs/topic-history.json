@@ -128,5 +128,16 @@
       "engine_piston"
     ],
     "createdAt": "2026-12-27T06:45:12.887Z"
+  },
+  {
+    "videoId": "auto-3d-20261228-gear-ratio-fuel",
+    "topic": "Why High Gear Ratios Save Fuel While Low Gears Dig Deep for Torque",
+    "theme": "bright_explainer",
+    "status": "approved",
+    "presetsUsed": [
+      "gearbox_ratio",
+      "engine_piston"
+    ],
+    "createdAt": "2026-12-28T07:36:39.833Z"
   }
 ]

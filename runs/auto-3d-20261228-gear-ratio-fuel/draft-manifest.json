@@ -1,0 +1,181 @@
+{
+  "videoId": "auto-3d-20261228-gear-ratio-fuel",
+  "language": "en",
+  "status": "draft",
+  "voice": "en-US-AndrewNeural",
+  "rate": "+4%",
+  "theme": "bright_explainer",
+  "showSafeZone": false,
+  "bgmMood": "tech",
+  "bgmVolumeDb": -18,
+  "enableSfx": true,
+  "segments": [
+    {
+      "id": "seg-1-hook",
+      "narration": "Why does first gear scream while cruising in high gear saves gas?",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "sfxQuery": "gear shift",
+      "imageQuery": "manual car gear shifter",
+      "imageQueryFallback": "car interior gear knob",
+      "cardPills": [
+        {
+          "label": "GEAR RATIO",
+          "tone": "hot"
+        },
+        {
+          "label": "FUEL",
+          "tone": "cool"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "GEARBOX MECHANICS",
+        "badgeBottom": "SPEED VS TORQUE",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "FIRST GEAR",
+        "boosted": false
+      }
+    },
+    {
+      "id": "seg-2-piston",
+      "narration": "During the power stroke, burning fuel pushes the piston down to spin the crankshaft with raw force.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "sfxQuery": "engine rev",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "POWER STROKE",
+        "badgeBottom": "ENGINE CYLINDER",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "PISTON FORCE",
+        "boosted": true
+      }
+    },
+    {
+      "id": "seg-3-gears",
+      "narration": "That rotational force enters the transmission where a small gear meshes with a large gear.",
+      "pauseAfterMs": 220,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "TOOTH RATIO",
+        "badgeBottom": "SPEED REDUCTION",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "3 TO 1 RATIO",
+        "boosted": false
+      }
+    },
+    {
+      "id": "seg-4-engine-work",
+      "narration": "Inside the engine block, every single revolution relies on coordinated valve movement and piston cycles.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "FOUR STROKE",
+        "badgeBottom": "ENGINE CYCLES",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "PISTON CYCLE",
+        "boosted": false
+      }
+    },
+    {
+      "id": "seg-5-torque",
+      "narration": "This setup creates a three to one speed reduction, multiplying rotational torque threefold for heavy acceleration.",
+      "pauseAfterMs": 190,
+      "bgOpacity": 0.35,
+      "sfxQuery": "metal click",
+      "imageQuery": "heavy truck transmission gears",
+      "imageQueryFallback": "gear transmission cutaway",
+      "cardPills": [
+        {
+          "label": "TORQUE",
+          "tone": "hot"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "MECHANICAL ADVANTAGE",
+        "badgeBottom": "TORQUE MULTIPLIER",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "3X TORQUE",
+        "boosted": false
+      }
+    },
+    {
+      "id": "seg-6-shift",
+      "narration": "When a small gear drives a larger gear, the driven gear spins slower with increased rotational torque.",
+      "pauseAfterMs": 210,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "GEAR MESHING",
+        "badgeBottom": "LOWER RPM",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "SLOWER SPIN",
+        "boosted": false
+      }
+    },
+    {
+      "id": "seg-7-cruise",
+      "narration": "Shifting into taller gear ratios lets the engine spin slowly while maintaining high vehicle speeds.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "EFFICIENCY",
+        "badgeBottom": "LOWER RPM",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "FUEL SAVINGS",
+        "boosted": false
+      }
+    },
+    {
+      "id": "seg-8-cta",
+      "narration": "Do you prefer launching hard with short gears or cruising quietly with tall ratios?",
+      "pauseAfterMs": 250,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "WHAT DO YOU THINK",
+        "badgeBottom": "COMMENT BELOW",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "SHORT VS TALL",
+        "boosted": false
+      }
+    }
+  ]
+}

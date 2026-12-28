@@ -52,5 +52,17 @@
     "source": "Road & Track",
     "missingAsset": "Fuel molecular structure or direct-injection nozzle 3D preset",
     "discoveredAt": "2026-12-27T06:44:58.946Z"
+  },
+  {
+    "topic": "3 Reasonably Reliable Ford EcoBoost Engines (And 3 That Have Way More Problems)",
+    "source": "Jalopnik",
+    "missingAsset": "Direct injection fuel rail / multi-cylinder block cutaway",
+    "discoveredAt": "2026-12-28T07:36:17.516Z"
+  },
+  {
+    "topic": "BMW’s Upcoming Electric M3 Is Faster Than an M4 GT4 Car At Paul Ricard",
+    "source": "Road & Track",
+    "missingAsset": "EV permanent magnet synchronous motor 3D model",
+    "discoveredAt": "2026-12-28T07:36:17.516Z"
   }
 ]

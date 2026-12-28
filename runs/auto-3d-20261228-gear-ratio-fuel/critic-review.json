@@ -1,0 +1,18 @@
+{
+  "approved": false,
+  "score": 6.5,
+  "issues": [
+    {
+      "segmentId": "seg-3-gears",
+      "severity": "critical",
+      "problem": "Topic brief requires targetPresets count = 2 (gearbox_ratio and engine_piston), but the manifest uses gearbox_ratio for 7 out of 8 segments consecutively (seg-1, seg-3, seg-4, seg-5, seg-6, seg-8), violating the diversity rule against 4 or more consecutive segments using the same preset.",
+      "fix": "Rebalance the segments to incorporate the 'engine_piston' preset more evenly throughout the narrative alongside 'gearbox_ratio'."
+    },
+    {
+      "segmentId": "seg-7-engine",
+      "severity": "minor",
+      "problem": "Segment 7 jumps to engine_piston to discuss highway cruising RPM, but it abruptly breaks the sequence of mechanical gear reduction without strong transitional linkage.",
+      "fix": "Ensure the transition between gear ratio mechanics and engine RPM reduction is smoothly introduced in the narration."
+    }
+  ]
+}

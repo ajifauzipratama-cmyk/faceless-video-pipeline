@@ -1,0 +1,16 @@
+{
+  "videoId": "auto-3d-20261228-gear-ratio-fuel",
+  "topic": "Why High Gear Ratios Save Fuel While Low Gears Dig Deep for Torque",
+  "angle": "Understand how changing gear tooth ratios alters speed and torque multiplication inside your transmission.",
+  "targetPresets": [
+    "gearbox_ratio",
+    "engine_piston"
+  ],
+  "keyFacts": [
+    "A small 8-tooth orange driver gear meshing with a large 24-tooth blue driven gear creates an exact 3:1 speed reduction and 3x torque multiplication.",
+    "During the power stroke in a single-cylinder engine, the piston pushes down the connecting rod to turn the crankshaft, generating rotational force sent directly into the transmission.",
+    "When a small gear drives a larger gear, the driven gear spins slower with increased rotational torque rather than multiplying speed."
+  ],
+  "hookIdea": "Why does dropping into first gear make your engine scream while cruising in high gear saves gas?",
+  "ctaQuestion": "Do you prefer launching hard with short gears or cruising quietly with tall tall ratios?"
+}
