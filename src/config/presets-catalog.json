@@ -111,6 +111,36 @@
         "mechanical advantage in automotive transmissions",
         "speed reduction vs torque boost"
       ]
+    },
+    {
+      "id": "direct_injection_fuel",
+      "type": "procedural",
+      "label": "Direct Injection Fuel",
+      "description": "Multi-cylinder engine cutaway showcasing a high-pressure fuel rail, mechanical pump gear, and precision direct injectors spraying atomized fuel into combustion chambers.",
+      "physicalFacts": [
+        "Features 4 inline piston cylinder bores with reciprocating aluminium pistons",
+        "Includes a central high-pressure stainless steel fuel rail with mounting flanges and pressure sensor",
+        "Equipped with 4 precision direct fuel injectors emitting animated blue fuel mist sprays",
+        "Driven by a mechanical high-pressure fuel pump with an orange spur gear rotating deterministically"
+      ],
+      "supportedProps": {
+        "cameraMove": "orbit_slow | zoom_in | pan_side",
+        "badgeTop": "FUEL RAIL PRESSURE",
+        "badgeBottom": "DIRECT INJECTION",
+        "calloutLabel": "HIGH PRESSURE INJECTOR"
+      },
+      "suitableTopics": [
+        "Automotive Engineering",
+        "Internal Combustion Engines",
+        "Direct Fuel Injection Systems"
+      ],
+      "keywords": [
+        "fuel rail",
+        "direct injection",
+        "engine block",
+        "fuel pump",
+        "piston cutaway"
+      ]
     }
   ]
 }

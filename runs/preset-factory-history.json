@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "slug": "direct_injection_fuel",
+    "component": "DirectInjectionFuel3D",
+    "status": "pr_opened",
+    "visionScore": 9,
+    "prBranch": "feat/preset-factory-52271212071",
+    "updatedAt": "2026-12-28T10:00:39.845Z"
+  }
+]
