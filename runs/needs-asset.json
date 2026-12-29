@@ -64,5 +64,17 @@
     "source": "Road & Track",
     "missingAsset": "EV permanent magnet synchronous motor 3D model",
     "discoveredAt": "2026-12-28T07:36:17.516Z"
+  },
+  {
+    "topic": "BMW Could Unveil Its New Electric i1 At The 2027 Munich Motor Show",
+    "source": "Motor1",
+    "missingAsset": "Solid-state EV battery cell thermal management 3D model",
+    "discoveredAt": "2026-12-29T07:48:41.551Z"
+  },
+  {
+    "topic": "Ford Now Says Carbon Monoxide Can Leak Into Escape And Bronco Sport Cabins",
+    "source": "Jalopnik",
+    "missingAsset": "Exhaust manifold and cabin HVAC crossover ventilation 3D model",
+    "discoveredAt": "2026-12-29T07:48:41.551Z"
   }
 ]

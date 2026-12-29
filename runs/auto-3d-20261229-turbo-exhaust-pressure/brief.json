@@ -1,0 +1,16 @@
+{
+  "videoId": "auto-3d-20261229-turbo-exhaust-pressure",
+  "topic": "Why Turbochargers Transform Exhaust Heat Into Massive Intake Pressure",
+  "angle": "Discover how the shared steel shaft links hot exhaust gas energy directly to cold air compression inside a turbocharger.",
+  "targetPresets": [
+    "turbo_cutaway",
+    "engine_piston"
+  ],
+  "keyFacts": [
+    "The turbocharger features a hot exhaust turbine on the left with a 9-blade orange wheel and a cold compressor on the right with a 9-blade bright cyan wheel.",
+    "Both wheels are locked 1:1 on a single central solid steel shaft passing through a dark-slate bearing cartridge.",
+    "In the single-cylinder engine preset, a 4-stroke cycle burns fuel with a combustion flash near top dead center while orange hot exhaust particles exit the right pipe."
+  ],
+  "hookIdea": "How does waste gas spinning an exhaust turbine instantly force freezing air into your engine?",
+  "ctaQuestion": "Would you rather drive a high-revving naturally aspirated engine or a turbocharged torque monster?"
+}

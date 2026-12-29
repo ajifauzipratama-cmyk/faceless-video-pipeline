@@ -1,0 +1,178 @@
+{
+  "videoId": "auto-3d-20261229-turbo-exhaust-pressure",
+  "language": "en",
+  "status": "draft",
+  "voice": "en-US-AndrewNeural",
+  "rate": "+4%",
+  "theme": "bright_explainer",
+  "showSafeZone": false,
+  "bgmMood": "tech",
+  "bgmVolumeDb": -18,
+  "enableSfx": true,
+  "segments": [
+    {
+      "id": "seg-1-hook",
+      "narration": "How does waste gas spinning an exhaust turbine instantly force freezing air into your engine?",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "sfxQuery": "air hiss",
+      "imageQuery": "car engine bay turbocharger",
+      "imageQueryFallback": "car engine",
+      "cardPills": [
+        {
+          "label": "TURBO",
+          "tone": "hot"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "WASTE HEAT ENERGY",
+        "badgeBottom": "EXHAUST TURBINE",
+        "cutaway": true,
+        "cameraMove": "zoom_in",
+        "focusSide": "hot",
+        "speedMode": "spool_up",
+        "calloutLabel": "HOT GAS SPINNING",
+        "boosted": false
+      }
+    },
+    {
+      "id": "seg-2-exhaust-energy",
+      "narration": "Every time cylinders fire, scorching exhaust rushes out with immense kinetic energy.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "HOT SIDE DYNAMICS",
+        "badgeBottom": "EXHAUST FLOW",
+        "cutaway": true,
+        "cameraMove": "orbit_slow",
+        "focusSide": "hot",
+        "speedMode": "steady",
+        "calloutLabel": "NINE BLADE WHEEL",
+        "boosted": false
+      }
+    },
+    {
+      "id": "seg-3-engine-firing",
+      "narration": "Inside the cylinder, fuel burns during the power stroke and pushes the piston downward with force.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "POWER STROKE",
+        "badgeBottom": "COMBUSTION CYCLE",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "PISTON THRUST",
+        "boosted": false
+      }
+    },
+    {
+      "id": "seg-4-shared-shaft",
+      "narration": "A solid steel shaft links the hot turbine directly to the cold intake compressor.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "sfxQuery": "metal click",
+      "imageQuery": "car turbocharger cutaway",
+      "imageQueryFallback": "turbocharger",
+      "cardPills": [
+        {
+          "label": "SHAFT LINK",
+          "tone": "neutral"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "CENTRAL CONNECTION",
+        "badgeBottom": "SOLID STEEL SHAFT",
+        "cutaway": true,
+        "cameraMove": "pan_side",
+        "focusSide": "shaft",
+        "speedMode": "spool_up",
+        "calloutLabel": "ONE TO ONE LINK",
+        "boosted": false
+      }
+    },
+    {
+      "id": "seg-5-compression",
+      "narration": "As the hot side spins, the high speed compressor wheel grabs and squeezes ambient air.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "sfxQuery": "air hiss",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "COLD SIDE COMPRESSION",
+        "badgeBottom": "INTAKE AIR",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "cold",
+        "speedMode": "spool_up",
+        "calloutLabel": "FRESH AIR COMPRESSOR",
+        "boosted": false
+      }
+    },
+    {
+      "id": "seg-6-engine-intake",
+      "narration": "This forced air enters the clear glass cylinder packed with dense oxygen molecules.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "CYLINDER PRESSURE",
+        "badgeBottom": "BOOSTED INTAKE",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "DENSE AIRFLOW",
+        "boosted": true
+      }
+    },
+    {
+      "id": "seg-7-combustion",
+      "narration": "More oxygen meets more fuel, creating a massive combustion flash and harder piston thrust.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "sfxQuery": "engine rev",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "POWER BOOST",
+        "badgeBottom": "COMBUSTION FLASH",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "MAXIMUM FORCE",
+        "boosted": true
+      }
+    },
+    {
+      "id": "seg-8-cta",
+      "narration": "Would you rather drive a high revving naturally aspirated engine or a turbocharged torque monster?",
+      "pauseAfterMs": 240,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "ENGINE DEBATE",
+        "badgeBottom": "FINAL QUESTION",
+        "cutaway": true,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "TURBOCHARGED POWER",
+        "boosted": false
+      }
+    }
+  ]
+}

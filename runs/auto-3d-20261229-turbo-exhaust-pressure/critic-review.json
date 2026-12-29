@@ -1,0 +1,18 @@
+{
+  "approved": false,
+  "score": 6,
+  "issues": [
+    {
+      "segmentId": "seg-1-hook",
+      "severity": "critical",
+      "problem": "Unapproved preset count usage: The topic specifies targetPresets = 2 ('turbo_cutaway', 'engine_piston'). Segments 1 through 4 use 'turbo_cutaway', followed by segments 5 through 7 using 'engine_piston', and segment 8 uses 'turbo_cutaway'. While seg 8 is a CTA, having 4 consecutive 3D segments using 'turbo_cutaway' (seg 1-4) violates preset variety rules for a multi-preset topic.",
+      "fix": "Re-sequence or alternate between 'turbo_cutaway' and 'engine_piston' earlier in the narration to maintain visual variety and prevent long streaks of the same preset."
+    },
+    {
+      "segmentId": "seg-3-shared-shaft",
+      "severity": "minor",
+      "problem": "The imageQuery 'turbocharger shaft assembly' is somewhat specific, but let's ensure hybrid photo integration follows the 70:30 rule properly. Currently all segments are visualType: scene_3d, missing hybrid real-photo integration entirely.",
+      "fix": "Convert 2 to 3 non-consecutive segments (e.g., seg-2 or seg-4) to use visualType: 'photo' with concrete real-world photography queries."
+    }
+  ]
+}

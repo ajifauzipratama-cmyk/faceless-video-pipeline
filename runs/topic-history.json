@@ -139,5 +139,16 @@
       "engine_piston"
     ],
     "createdAt": "2026-12-28T07:36:39.833Z"
+  },
+  {
+    "videoId": "auto-3d-20261229-turbo-exhaust-pressure",
+    "topic": "Why Turbochargers Transform Exhaust Heat Into Massive Intake Pressure",
+    "theme": "bright_explainer",
+    "status": "approved",
+    "presetsUsed": [
+      "turbo_cutaway",
+      "engine_piston"
+    ],
+    "createdAt": "2026-12-29T07:49:07.855Z"
   }
 ]
