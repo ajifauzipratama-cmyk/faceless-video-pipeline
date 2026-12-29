@@ -111,6 +111,37 @@
         "mechanical advantage in automotive transmissions",
         "speed reduction vs torque boost"
       ]
+    },
+    {
+      "id": "solid_state_ev",
+      "type": "procedural",
+      "label": "Solid State Ev",
+      "description": "Advanced solid-state EV battery pack layout featuring multi-layer pouch cells, embedded liquid thermal management channels, and active temperature monitoring.",
+      "physicalFacts": [
+        "4 solid-state pouch cells configured in parallel thermal arrays",
+        "Integrated base liquid cooling channels with glowing fluid animation",
+        "Copper power busbar and ceramic thermal sensor module",
+        "Utilizes Z_LAYER_STEP and extrudeClean helper geometries"
+      ],
+      "supportedProps": {
+        "cameraMove": "orbit_slow | zoom_in | pan_side",
+        "badgeTop": "SOLID STATE EV",
+        "badgeBottom": "THERMAL MANAGEMENT",
+        "calloutLabel": "LIQUID COOLING"
+      },
+      "suitableTopics": [
+        "Next-generation EV battery technology",
+        "Solid-state electrolyte safety and energy density",
+        "Active thermal management in electric vehicles"
+      ],
+      "keywords": [
+        "solid-state",
+        "battery",
+        "thermal",
+        "ev",
+        "cooling",
+        "electrolyte"
+      ]
     }
   ]
 }
