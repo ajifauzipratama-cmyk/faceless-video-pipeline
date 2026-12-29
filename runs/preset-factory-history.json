@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "slug": "solid_state_ev",
+    "component": "SolidStateEv3D",
+    "status": "pr_opened",
+    "visionScore": 9,
+    "prBranch": "feat/preset-factory-52494211929",
+    "updatedAt": "2026-12-29T09:48:53.614Z"
+  }
+]
