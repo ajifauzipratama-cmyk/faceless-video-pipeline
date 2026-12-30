@@ -111,6 +111,38 @@
         "mechanical advantage in automotive transmissions",
         "speed reduction vs torque boost"
       ]
+    },
+    {
+      "id": "electronic_door_latch",
+      "type": "procedural",
+      "label": "Electronic Door Latch",
+      "description": "Procedural 3D model of an electronic door latch mechanism featuring an electric motor, spur gear reducer, ring gear actuator, and sliding latch bolt.",
+      "physicalFacts": [
+        "Features a dark steel mounting base plate and motor housing.",
+        "Orange spur gear driven directly by the electric motor shaft.",
+        "Blue internal ring gear translating rotational motion to linear force.",
+        "Silvery sliding latch bolt moving smoothly back and forth.",
+        "Dynamic green/red status LED indicator reflecting lock state."
+      ],
+      "supportedProps": {
+        "cameraMove": "orbit_slow | zoom_in | pan_side",
+        "badgeTop": "ELECTRONIC LATCH",
+        "badgeBottom": "SECURE LOCKING",
+        "calloutLabel": "ACTUATOR GEAR"
+      },
+      "suitableTopics": [
+        "Automotive Door Systems",
+        "Smart Home Security",
+        "Electromechanical Actuators"
+      ],
+      "keywords": [
+        "latch",
+        "electronic",
+        "motor",
+        "gear",
+        "actuator",
+        "lock"
+      ]
     }
   ]
 }
