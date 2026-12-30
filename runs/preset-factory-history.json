@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "slug": "electronic_door_latch",
+    "component": "ElectronicDoorLatch3D",
+    "status": "pr_opened",
+    "visionScore": 9,
+    "prBranch": "feat/preset-factory-52722739263",
+    "updatedAt": "2026-12-30T09:38:24.705Z"
+  }
+]
