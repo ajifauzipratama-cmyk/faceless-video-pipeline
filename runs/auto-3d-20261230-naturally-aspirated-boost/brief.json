@@ -1,0 +1,16 @@
+{
+  "videoId": "auto-3d-20261230-naturally-aspirated-boost",
+  "topic": "Naturally Aspirated vs Forced Induction: How Adding Pressure Changes the Stroke",
+  "angle": "Discover how forced induction forces denser air into the combustion chamber to supercharge a single-cylinder 4-stroke cycle compared to natural aspiration.",
+  "targetPresets": [
+    "engine_piston",
+    "turbo_cutaway"
+  ],
+  "keyFacts": [
+    "The engine_piston preset displays a transparent single-cylinder 4-stroke chamber with an articulated piston, connecting rod, and rotating crankshaft.",
+    "When boosted mode is enabled in the engine preset, intake air particles increase from 4 pale spheres to 12 dense bright cyan-blue spheres simulating forced induction pressure.",
+    "The turbo_cutaway preset utilizes a shared 1:1 solid steel central shaft linking the hot exhaust turbine on the left and the cold compressor on the right."
+  ],
+  "hookIdea": "Why does adding a turbo completely transform how an engine breathes?",
+  "ctaQuestion": "Would you choose high-revving natural aspiration or punchy low-end turbo boost?"
+}

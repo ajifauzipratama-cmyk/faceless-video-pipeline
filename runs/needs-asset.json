@@ -76,5 +76,17 @@
     "source": "Jalopnik",
     "missingAsset": "Exhaust manifold and cabin HVAC crossover ventilation 3D model",
     "discoveredAt": "2026-12-29T07:48:41.551Z"
+  },
+  {
+    "topic": "NHTSA Investigates 3.7 Million Teslas For Faulty Door Handles",
+    "source": "Jalopnik",
+    "missingAsset": "electronic door latch mechanism 3D preset",
+    "discoveredAt": "2026-12-30T07:29:19.996Z"
+  },
+  {
+    "topic": "This Mustang GTD Makes More Power Than A Bugatti",
+    "source": "Motor1",
+    "missingAsset": "high-output supercharger roots blower 3D preset",
+    "discoveredAt": "2026-12-30T07:29:19.996Z"
   }
 ]

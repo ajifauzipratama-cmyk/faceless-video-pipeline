@@ -150,5 +150,16 @@
       "engine_piston"
     ],
     "createdAt": "2026-12-29T07:49:07.855Z"
+  },
+  {
+    "videoId": "auto-3d-20261230-naturally-aspirated-boost",
+    "topic": "Naturally Aspirated vs Forced Induction: How Adding Pressure Changes the Stroke",
+    "theme": "bright_explainer",
+    "status": "approved",
+    "presetsUsed": [
+      "turbo_cutaway",
+      "engine_piston"
+    ],
+    "createdAt": "2026-12-30T07:29:55.440Z"
   }
 ]
