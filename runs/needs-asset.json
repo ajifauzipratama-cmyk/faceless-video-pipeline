@@ -88,5 +88,17 @@
     "source": "Motor1",
     "missingAsset": "high-output supercharger roots blower 3D preset",
     "discoveredAt": "2026-12-30T07:29:19.996Z"
+  },
+  {
+    "topic": "Tesla Cybercab Won't Operate At All In Heavy Rain Or Temps Below 28 Degrees",
+    "source": "Jalopnik",
+    "missingAsset": "Solid-state EV battery thermal management cutaway model",
+    "discoveredAt": "2026-12-31T07:34:03.481Z"
+  },
+  {
+    "topic": "Land Rover Recalls 15,000 Luxury SUVs Over A Rear Suspension Problem",
+    "source": "Motor1",
+    "missingAsset": "Multi-link independent rear suspension assembly model",
+    "discoveredAt": "2026-12-31T07:34:03.481Z"
   }
 ]

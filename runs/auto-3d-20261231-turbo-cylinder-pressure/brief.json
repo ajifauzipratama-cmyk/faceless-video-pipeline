@@ -1,0 +1,16 @@
+{
+  "videoId": "auto-3d-20261231-turbo-cylinder-pressure",
+  "topic": "Why Turbo Spooling Creates Instant Cylinder Pressure Surges",
+  "angle": "Discover how the cold compressor wheel forces dense airflow into the combustion chamber to spike cylinder pressure and deliver explosive power.",
+  "targetPresets": [
+    "turbo_cutaway",
+    "engine_piston"
+  ],
+  "keyFacts": [
+    "The turbocharger's cold compressor wheel spins on a solid steel central shaft to compress incoming air before it reaches the engine.",
+    "Inside the single-cylinder engine, the intake valve admits dense airflow to raise the overall volumetric efficiency and charge pressure.",
+    "When boosted=true, the piston stroke handles a larger combustion flash glow and denser bright-blue intake airflow to match the elevated turbo output."
+  ],
+  "hookIdea": "Why does a spinning turbocharger instantly crush normal engine breathing limits?",
+  "ctaQuestion": "Would you rather build a high-revving naturally aspirated engine or tune a high-boost turbo setup?"
+}

@@ -1,0 +1,194 @@
+{
+  "videoId": "auto-3d-20261231-turbo-cylinder-pressure",
+  "language": "en",
+  "status": "draft",
+  "voice": "en-US-AndrewNeural",
+  "rate": "+4%",
+  "theme": "bright_explainer",
+  "showSafeZone": false,
+  "bgmMood": "tech",
+  "bgmVolumeDb": -18,
+  "enableSfx": true,
+  "segments": [
+    {
+      "id": "hook",
+      "narration": "Why does a spinning turbocharger instantly crush normal engine breathing limits?",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "sfxQuery": "turbo whistle",
+      "imageQuery": "car turbocharger engine bay",
+      "imageQueryFallback": "car engine bay",
+      "cardPills": [
+        {
+          "label": "TURBO",
+          "tone": "hot"
+        },
+        {
+          "label": "BOOST",
+          "tone": "hot"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "TURBOCHARGER MECHANICS",
+        "badgeBottom": "INTAKE AIRFLOW LIMITS",
+        "cutaway": true,
+        "cameraMove": "zoom_in",
+        "focusSide": "cold",
+        "speedMode": "spool_up",
+        "calloutLabel": "SPOOLING UP",
+        "boosted": false
+      }
+    },
+    {
+      "id": "shaft-link",
+      "narration": "Inside the unit, the cold compressor wheel shares a solid steel central shaft with the hot exhaust turbine.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "sfxQuery": "metal click",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "SHARED CENTRAL SHAFT",
+        "badgeBottom": "1 TO 1 TURBINE LINK",
+        "cutaway": true,
+        "cameraMove": "pan_side",
+        "focusSide": "shaft",
+        "speedMode": "steady",
+        "calloutLabel": "SOLID STEEL SHAFT",
+        "boosted": false
+      }
+    },
+    {
+      "id": "compressor-action",
+      "narration": "Driven by waste exhaust energy, this impeller spins past one hundred thousand revolutions per minute to force air inward.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "sfxQuery": "air hiss",
+      "imageQuery": "turbo compressor wheel",
+      "imageQueryFallback": "turbocharger wheel",
+      "cardPills": [
+        {
+          "label": "COMPRESSOR",
+          "tone": "cool"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "COLD COMPRESSOR SIDE",
+        "badgeBottom": "HIGH SPEED IMPELLER",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "cold",
+        "speedMode": "spool_up",
+        "calloutLabel": "DENSE AIRFLOW",
+        "boosted": false
+      }
+    },
+    {
+      "id": "intake-valve",
+      "narration": "As the intake valve opens, this pressurized charge rushes directly into the single cylinder block.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "FOUR STROKE CYLINDER",
+        "badgeBottom": "INTAKE VALVE OPENING",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "AIR CHARGE",
+        "boosted": false
+      }
+    },
+    {
+      "id": "volumetric-efficiency",
+      "narration": "Forced induction raises overall volumetric efficiency by packing more oxygen molecules into the exact same displacement.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "VOLUMETRIC EFFICIENCY",
+        "badgeBottom": "DENSE OXYGEN FEED",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "ELEVATED PRESSURE",
+        "boosted": true
+      }
+    },
+    {
+      "id": "combustion-flash",
+      "narration": "When boost is active, the upward piston stroke meets a much denser charge and an intense combustion flash.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "sfxQuery": "engine rev",
+      "imageQuery": "engine piston combustion",
+      "imageQueryFallback": "engine piston",
+      "cardPills": [
+        {
+          "label": "COMBUSTION",
+          "tone": "hot"
+        },
+        {
+          "label": "PRESSURE",
+          "tone": "hot"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "POWER STROKE FLASH",
+        "badgeBottom": "EXPLOSIVE OUTPUT",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "HIGH CYLINDER PRESSURE",
+        "boosted": true
+      }
+    },
+    {
+      "id": "exhaust-energy",
+      "narration": "Hot exhaust gases exit through the exhaust valve, feeding right back into the turbine to repeat the cycle.",
+      "pauseAfterMs": 220,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "EXHAUST SCAVENGING",
+        "badgeBottom": "TURBINE RECYCLE LOOP",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "HOT GAS FLOW",
+        "boosted": true
+      }
+    },
+    {
+      "id": "cta",
+      "narration": "Would you rather build a high revving naturally aspirated engine or tune a high boost turbo setup?",
+      "pauseAfterMs": 250,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "turbo_cutaway",
+        "badgeTop": "ENGINEERING DEBATE",
+        "badgeBottom": "CHOOSE YOUR BUILD",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "BOOST VS NA",
+        "boosted": false
+      }
+    }
+  ]
+}

@@ -161,5 +161,16 @@
       "engine_piston"
     ],
     "createdAt": "2026-12-30T07:29:55.440Z"
+  },
+  {
+    "videoId": "auto-3d-20261231-turbo-cylinder-pressure",
+    "topic": "Why Turbo Spooling Creates Instant Cylinder Pressure Surges",
+    "theme": "bright_explainer",
+    "status": "approved",
+    "presetsUsed": [
+      "turbo_cutaway",
+      "engine_piston"
+    ],
+    "createdAt": "2026-12-31T07:34:49.847Z"
   }
 ]

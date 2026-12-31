@@ -1,0 +1,12 @@
+{
+  "approved": true,
+  "score": 9.5,
+  "issues": [
+    {
+      "segmentId": "exhaust-energy",
+      "severity": "minor",
+      "problem": "Segment uses preset 'engine_piston' while discussing hot exhaust gases feeding back into the turbine, which bridges across to the turbo system.",
+      "fix": "Consider transitioning this segment to 'turbo_cutaway' to visually emphasize the exhaust gases entering the hot turbine side."
+    }
+  ]
+}
