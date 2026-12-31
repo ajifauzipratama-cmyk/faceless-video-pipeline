@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "slug": "coilover_suspension",
+    "component": "CoiloverSuspension3D",
+    "status": "pr_opened",
+    "visionScore": 8,
+    "prBranch": "feat/preset-factory-52941100091",
+    "updatedAt": "2026-12-31T09:39:14.318Z"
+  }
+]
