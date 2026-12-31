@@ -111,6 +111,38 @@
         "mechanical advantage in automotive transmissions",
         "speed reduction vs torque boost"
       ]
+    },
+    {
+      "id": "coilover_suspension",
+      "type": "procedural",
+      "label": "Coilover Suspension",
+      "description": "Articulated multi-link independent rear suspension assembly featuring a compression coilover spring, hydraulic damper, control arms, and ventilated disc brake.",
+      "physicalFacts": [
+        "Orange helical coil spring dynamically compresses and expands based on suspension travel",
+        "Chrome telescoping piston rod and dark gray hydraulic damper body",
+        "Ventilated disc brake rotor with 8 cooling slots and red brake caliper",
+        "Multi-link upper and lower control wishbone arms pivoting smoothly"
+      ],
+      "supportedProps": {
+        "cameraMove": "orbit_slow | zoom_in | pan_side",
+        "badgeTop": "REAR SUSPENSION GEOMETRY",
+        "badgeBottom": "DAMPING & SPRING TRAVEL",
+        "calloutLabel": "COILOVER DAMPER"
+      },
+      "suitableTopics": [
+        "Vehicle Dynamics & Handling",
+        "Suspension Tuning & Coilover Setup",
+        "Multi-Link Kinematics"
+      ],
+      "keywords": [
+        "coilover",
+        "suspension",
+        "damper",
+        "spring",
+        "brake",
+        "wishbone",
+        "handling"
+      ]
     }
   ]
 }
