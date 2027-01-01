@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "slug": "manual_speed_pattern",
+    "component": "ManualSpeedPattern3D",
+    "status": "pr_opened",
+    "visionScore": 8,
+    "prBranch": "feat/preset-factory-53122320262",
+    "updatedAt": "2027-01-01T09:58:06.049Z"
+  }
+]

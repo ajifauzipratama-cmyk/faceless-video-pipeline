@@ -111,6 +111,37 @@
         "mechanical advantage in automotive transmissions",
         "speed reduction vs torque boost"
       ]
+    },
+    {
+      "id": "manual_speed_pattern",
+      "type": "procedural",
+      "label": "Manual Speed Pattern",
+      "description": "Cutaway view of a manual 4-speed H-pattern shifter linkage showing gate plate, pivot ball, and selector forks.",
+      "physicalFacts": [
+        "Gray metal base housing and H-pattern gate plate",
+        "Red spherical shift knob on a chrome vertical shaft",
+        "Dual selector forks in amber and green with synchronizer collars",
+        "Deterministic cyclic shifting motion through 1st, 2nd, 3rd, and 4th gears"
+      ],
+      "supportedProps": {
+        "cameraMove": "orbit_slow | zoom_in | pan_side",
+        "badgeTop": "TRANSMISSION MECHANICS",
+        "badgeBottom": "H-PATTERN SHIFTER",
+        "calloutLabel": "SELECTOR FORK"
+      },
+      "suitableTopics": [
+        "Manual Transmission Operation",
+        "H-Pattern Shifter Mechanics",
+        "Gear Selection & Synchronizers"
+      ],
+      "keywords": [
+        "manual",
+        "shifter",
+        "gearbox",
+        "h-pattern",
+        "linkage",
+        "transmission"
+      ]
     }
   ]
 }
