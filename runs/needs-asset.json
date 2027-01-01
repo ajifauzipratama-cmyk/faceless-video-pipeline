@@ -100,5 +100,17 @@
     "source": "Motor1",
     "missingAsset": "Multi-link independent rear suspension assembly model",
     "discoveredAt": "2026-12-31T07:34:03.481Z"
+  },
+  {
+    "topic": "1970 Chevrolet Chevelle Malibu SS For Sale With 396 Big-Block And 4-Speed Stick",
+    "source": "Jalopnik",
+    "missingAsset": "Manual 4-speed H-pattern shifter linkage cutaway",
+    "discoveredAt": "2027-01-01T07:46:38.643Z"
+  },
+  {
+    "topic": "Swindon's 400-HP Porsche 911 Air-Cooled Crate Engine",
+    "source": "Road & Track",
+    "missingAsset": "Air-cooled finned cylinder head 3D model",
+    "discoveredAt": "2027-01-01T07:46:38.643Z"
   }
 ]

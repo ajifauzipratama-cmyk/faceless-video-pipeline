@@ -1,0 +1,178 @@
+{
+  "videoId": "auto-3d-20270101-valve-timing-airflow",
+  "language": "en",
+  "status": "approved",
+  "voice": "en-US-AndrewNeural",
+  "rate": "+4%",
+  "theme": "bright_explainer",
+  "showSafeZone": false,
+  "bgmMood": "tech",
+  "bgmVolumeDb": -18,
+  "enableSfx": true,
+  "segments": [
+    {
+      "id": "hook",
+      "narration": "What really happens inside your engine when intake and exhaust valves open together?",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "sfxQuery": "engine rev",
+      "imageQuery": "car engine cylinder valve",
+      "imageQueryFallback": "engine valve head",
+      "cardPills": [
+        {
+          "label": "VALVE OVERLAP",
+          "tone": "hot"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "ENGINE AIRFLOW MECHANICS",
+        "badgeBottom": "PRECISION VALVE TIMING",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "VALVE OVERLAP",
+        "boosted": false
+      }
+    },
+    {
+      "id": "intake-flow",
+      "narration": "During the intake stroke, dense oxygen rich air flows past the open intake valve.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "sfxQuery": "air hiss",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "INTAKE STROKE",
+        "badgeBottom": "OXYGEN DELIVERY",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "OPEN INTAKE",
+        "boosted": false
+      }
+    },
+    {
+      "id": "intercooler-boost",
+      "narration": "An intercooler transitions hot sparse particles into tightly packed cool blue particles.",
+      "pauseAfterMs": 190,
+      "bgOpacity": 0.35,
+      "sfxQuery": "metal click",
+      "imageQuery": "aluminum car intercooler",
+      "imageQueryFallback": "car intercooler core",
+      "cardPills": [
+        {
+          "label": "DENSE AIR",
+          "tone": "cool"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "intercooler_flow",
+        "badgeTop": "CHARGE AIR COOLING",
+        "badgeBottom": "MAXIMUM DENSITY",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "COOLING CORE",
+        "boosted": false
+      }
+    },
+    {
+      "id": "boosted-intake",
+      "narration": "This maximizes the mass of fresh oxygen delivered through the intake runner.",
+      "pauseAfterMs": 210,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "BOOSTED FLOW",
+        "badgeBottom": "HIGH PRESSURE",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "DENSE CHARGE",
+        "boosted": true
+      }
+    },
+    {
+      "id": "exhaust-sweep",
+      "narration": "Precise timing dictates how completely burnt exhaust gases leave the cylinder.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "sfxQuery": "car engine",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "EXHAUST SCAVENGING",
+        "badgeBottom": "CLEARING GASES",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "EXHAUST FLOW",
+        "boosted": true
+      }
+    },
+    {
+      "id": "thermal-density",
+      "narration": "Dropping intake temperatures prevents destructive detonation and safeguards reliable peak horsepower.",
+      "pauseAfterMs": 220,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "intercooler_flow",
+        "badgeTop": "THERMAL EFFICIENCY",
+        "badgeBottom": "AIRFLOW PHYSICS",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "HEAT TRANSFER",
+        "boosted": false
+      }
+    },
+    {
+      "id": "combustion-power",
+      "narration": "More oxygen in the combustion chamber creates a much larger and brighter power flash.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "POWER STROKE",
+        "badgeBottom": "COMBUSTION FLASH",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "PEAK PRESSURE",
+        "boosted": true
+      }
+    },
+    {
+      "id": "cta",
+      "narration": "Do you prefer variable valve timing or fixed aggressive cams for high RPM power?",
+      "pauseAfterMs": 250,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "ENGINEERING DEBATE",
+        "badgeBottom": "JOIN THE DISCUSSION",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "VVT VS CAMS",
+        "boosted": false
+      }
+    }
+  ]
+}

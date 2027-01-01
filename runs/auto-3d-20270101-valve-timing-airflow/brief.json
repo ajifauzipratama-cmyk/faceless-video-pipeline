@@ -1,0 +1,16 @@
+{
+  "videoId": "auto-3d-20270101-valve-timing-airflow",
+  "topic": "How Engine Valve Timing Controls Airflow Efficiency",
+  "angle": "Explore how the precise timing of intake and exhaust valves dictates how much fresh air enters the single-cylinder engine and how completely burnt exhaust gases leave.",
+  "targetPresets": [
+    "engine_piston",
+    "intercooler_flow"
+  ],
+  "keyFacts": [
+    "The top head of the single-cylinder engine features 1 central spark plug and 2 overhead poppet valves: a left intake valve and an orange exhaust valve.",
+    "During the intake stroke, dense oxygen-rich air flows past the open intake valve into the transparent light-blue cylinder.",
+    "The intercooler flow system demonstrates how air transitions from hot sparse particles into tightly packed cool blue particles, maximizing the density of the air delivered through the intake runner."
+  ],
+  "hookIdea": "What really happens inside your engine when intake and exhaust valves open together?",
+  "ctaQuestion": "Do you prefer variable valve timing or fixed aggressive cams for high-RPM power?"
+}

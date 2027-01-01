@@ -1,0 +1,18 @@
+{
+  "approved": false,
+  "score": 6.5,
+  "issues": [
+    {
+      "segmentId": "intake-flow",
+      "severity": "critical",
+      "problem": "4 or more consecutive 3D-only segments use the same preset ('engine_piston' is used in segments hook, intake-flow, boosted-intake, exhaust-sweep, combustion-power, and cta - 6 segments in a row).",
+      "fix": "Interleave the allowed targetPresets ('engine_piston' and 'intercooler_flow') properly across the segments to avoid heavy repetition of a single 3D preset."
+    },
+    {
+      "segmentId": "thermal-density",
+      "severity": "minor",
+      "problem": "The narration in segment 'thermal-density' repeats the thermal density and cooling concepts introduced in segment 'intercooler-boost'.",
+      "fix": "Vary the narration to introduce a new technical aspect of airflow or volumetric efficiency rather than repeating the particle density explanation."
+    }
+  ]
+}

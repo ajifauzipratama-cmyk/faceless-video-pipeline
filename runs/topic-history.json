@@ -172,5 +172,16 @@
       "engine_piston"
     ],
     "createdAt": "2026-12-31T07:34:49.847Z"
+  },
+  {
+    "videoId": "auto-3d-20270101-valve-timing-airflow",
+    "topic": "How Engine Valve Timing Controls Airflow Efficiency",
+    "theme": "bright_explainer",
+    "status": "approved",
+    "presetsUsed": [
+      "engine_piston",
+      "intercooler_flow"
+    ],
+    "createdAt": "2027-01-01T07:46:46.830Z"
   }
 ]
