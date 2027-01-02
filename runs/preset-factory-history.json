@@ -1,1 +1,10 @@
-[]
+[
+  {
+    "slug": "awd_differential",
+    "component": "AwdDifferential3D",
+    "status": "pr_opened",
+    "visionScore": 9,
+    "prBranch": "feat/preset-factory-53277952693",
+    "updatedAt": "2027-01-02T09:24:23.534Z"
+  }
+]

@@ -111,6 +111,35 @@
         "mechanical advantage in automotive transmissions",
         "speed reduction vs torque boost"
       ]
+    },
+    {
+      "id": "awd_differential",
+      "type": "procedural",
+      "label": "AWD Differential",
+      "description": "High-performance dual-motor electric axle differential featuring procedural crown gears, drive pinions, and independent axle shafts.",
+      "physicalFacts": [
+        "Procedural 36-tooth orange crown ring gear and 16-tooth blue side gears.",
+        "Dual electric motor axle housings flanking the central aluminum differential carrier.",
+        "Synchronized planetary motion demonstrating independent left and right wheel torque distribution."
+      ],
+      "supportedProps": {
+        "cameraMove": "orbit_slow | zoom_in | pan_side",
+        "badgeTop": "WRC DRIVETRAIN TECH",
+        "badgeBottom": "TORQUE VECTORING AXLE",
+        "calloutLabel": "CROWN RING GEAR"
+      },
+      "suitableTopics": [
+        "All-Wheel Drive Systems",
+        "Electric Vehicle Powertrains",
+        "WRC Rally Car Engineering"
+      ],
+      "keywords": [
+        "differential",
+        "awd",
+        "gearbox",
+        "torque vectoring",
+        "electric axle"
+      ]
     }
   ]
 }
