@@ -112,5 +112,17 @@
     "source": "Road & Track",
     "missingAsset": "Air-cooled finned cylinder head 3D model",
     "discoveredAt": "2027-01-01T07:46:38.643Z"
+  },
+  {
+    "topic": "1970 Chevrolet Chevelle Malibu SS For Sale With 34,900 Miles Shown Has 396 Big-Block And 4-Speed Stick",
+    "source": "Jalopnik",
+    "missingAsset": "Classic manual H-pattern shifter linkage 3D model",
+    "discoveredAt": "2027-01-02T07:22:21.444Z"
+  },
+  {
+    "topic": "Chinese Electric SUV Claims First 45-Degree Snow Slope Climb",
+    "source": "Motor1",
+    "missingAsset": "Dual-motor electric axle differential 3D model",
+    "discoveredAt": "2027-01-02T07:22:21.444Z"
   }
 ]

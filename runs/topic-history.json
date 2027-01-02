@@ -183,5 +183,16 @@
       "intercooler_flow"
     ],
     "createdAt": "2027-01-01T07:46:46.830Z"
+  },
+  {
+    "videoId": "auto-3d-20270102-gear-ratio-mechanics",
+    "topic": "Why Shorter Transmission Gears Multiply Torque While Long Gears Save Fuel",
+    "theme": "bright_explainer",
+    "status": "approved",
+    "presetsUsed": [
+      "gearbox_ratio",
+      "engine_piston"
+    ],
+    "createdAt": "2027-01-02T07:22:28.506Z"
   }
 ]

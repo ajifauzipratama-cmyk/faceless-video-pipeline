@@ -1,0 +1,16 @@
+{
+  "videoId": "auto-3d-20270102-gear-ratio-mechanics",
+  "topic": "Why Shorter Transmission Gears Multiply Torque While Long Gears Save Fuel",
+  "angle": "Explaining how 8-to-24 tooth gear ratios trade wheel speed for immense twisting force during acceleration.",
+  "targetPresets": [
+    "gearbox_ratio",
+    "engine_piston"
+  ],
+  "keyFacts": [
+    "The 8-tooth orange pinion gear drives the larger 24-tooth blue gear in a 3:1 speed reduction and 3x torque multiplier.",
+    "A transparent single-cylinder four-stroke engine converts piston combustion strokes into rotational energy fed straight into the gearbox.",
+    "Small driver gears must spin significantly faster than large driven gears to achieve mechanical speed reduction and leverage."
+  ],
+  "hookIdea": "Why does dropping into a lower gear pin you back in your seat instantly?",
+  "ctaQuestion": "Do you prefer short ratios for aggressive acceleration or long ratios for highway cruising?"
+}

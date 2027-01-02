@@ -1,0 +1,178 @@
+{
+  "videoId": "auto-3d-20270102-gear-ratio-mechanics",
+  "language": "en",
+  "status": "approved",
+  "voice": "en-US-AndrewNeural",
+  "rate": "+4%",
+  "theme": "bright_explainer",
+  "showSafeZone": false,
+  "bgmMood": "tech",
+  "bgmVolumeDb": -18,
+  "enableSfx": true,
+  "segments": [
+    {
+      "id": "hook",
+      "narration": "Why does dropping into a lower gear pin you back in your seat instantly?",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "sfxQuery": "gear shift",
+      "imageQuery": "manual car gear shifter",
+      "imageQueryFallback": "car interior shifter",
+      "cardPills": [
+        {
+          "label": "TORQUE",
+          "tone": "hot"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "GEAR MECHANICS",
+        "badgeBottom": "TORQUE MULTIPLIER",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "INITIAL ACCELERATION",
+        "boosted": false
+      }
+    },
+    {
+      "id": "engine-power",
+      "narration": "Every engine converts piston combustion strokes into raw rotational energy fed straight into the gearbox.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "sfxQuery": "engine rev",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "ENGINE POWER",
+        "badgeBottom": "FOUR STROKE CYCLE",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "COMBUSTION FORCE",
+        "boosted": true
+      }
+    },
+    {
+      "id": "gear-setup",
+      "narration": "Inside the transmission, a small eight tooth orange pinion gear drives a much larger blue gear.",
+      "pauseAfterMs": 180,
+      "bgOpacity": 0.35,
+      "sfxQuery": "metal click",
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "PINION RATIO",
+        "badgeBottom": "8 TO 24 TEETH",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "DRIVER PINION",
+        "boosted": false
+      }
+    },
+    {
+      "id": "engine-stroke-check",
+      "narration": "The internal piston pulses continuously to feed mechanical power through the rotating crankshaft assembly.",
+      "pauseAfterMs": 210,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "PISTON POWER",
+        "badgeBottom": "ROTATIONAL ENERGY",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "CRANKSHAFT FORCE",
+        "boosted": false
+      }
+    },
+    {
+      "id": "speed-reduction",
+      "narration": "This creates an exact three to one speed reduction between the input and output shafts.",
+      "pauseAfterMs": 220,
+      "bgOpacity": 0.35,
+      "sfxQuery": "air hiss",
+      "imageQuery": "manual car transmission gears",
+      "imageQueryFallback": "gearbox mechanical gears",
+      "cardPills": [
+        {
+          "label": "REDUCTION",
+          "tone": "cool"
+        }
+      ],
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "SPEED REDUCTION",
+        "badgeBottom": "THREE TO ONE",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "GEAR RATIO",
+        "boosted": false
+      }
+    },
+    {
+      "id": "engine-combustion-boost",
+      "narration": "Higher engine speeds and powerful combustion strokes ensure constant energy delivery into the drivetrain.",
+      "pauseAfterMs": 200,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "engine_piston",
+        "badgeTop": "COMBUSTION CYCLE",
+        "badgeBottom": "HIGH OUTPUT",
+        "cutaway": false,
+        "cameraMove": "pan_side",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "POWER STROKE",
+        "boosted": true
+      }
+    },
+    {
+      "id": "torque-multiplier",
+      "narration": "Because speed drops by three times, the rotational twisting force is multiplied by three.",
+      "pauseAfterMs": 190,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "TORQUE BOOST",
+        "badgeBottom": "TRIPLE TWISTING FORCE",
+        "cutaway": false,
+        "cameraMove": "orbit_slow",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "MECHANICAL LEVERAGE",
+        "boosted": false
+      }
+    },
+    {
+      "id": "cta",
+      "narration": "Do you prefer short ratios for aggressive acceleration or long ratios for highway cruising?",
+      "pauseAfterMs": 250,
+      "bgOpacity": 0.35,
+      "visualType": "scene_3d",
+      "props": {
+        "preset": "gearbox_ratio",
+        "badgeTop": "GEAR SELECTION",
+        "badgeBottom": "YOUR PREFERENCE",
+        "cutaway": false,
+        "cameraMove": "zoom_in",
+        "focusSide": "both",
+        "speedMode": "steady",
+        "calloutLabel": "COMMENT BELOW",
+        "boosted": false
+      }
+    }
+  ]
+}

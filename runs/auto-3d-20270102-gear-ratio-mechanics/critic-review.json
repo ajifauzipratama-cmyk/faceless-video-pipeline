@@ -1,0 +1,12 @@
+{
+  "approved": false,
+  "score": 6,
+  "issues": [
+    {
+      "segmentId": "gear-setup",
+      "severity": "critical",
+      "problem": "Violation of targetPresets count rule: The topic specifies 2 targetPresets ('gearbox_ratio' and 'engine_piston'), but 5 consecutive segments (from 'gear-setup' through 'physics-leverage', plus 'cta') rely exclusively on 'gearbox_ratio' (6 total segments out of 8 using the exact same preset). This exceeds the maximum allowed consecutive limit of 3 for 3D presets on a multi-preset topic.",
+      "fix": "Alternate between 'gearbox_ratio' and 'engine_piston' across segments to properly utilize both requested target presets."
+    }
+  ]
+}
